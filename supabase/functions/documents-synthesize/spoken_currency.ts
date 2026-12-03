@@ -38,10 +38,10 @@ const toAscii = (s: string) => s.replace(DIGITS, (d) => String(d.charCodeAt(0) -
 const GROUPED = /^(?:\d+|\d{1,2}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+)$/;
 // No newlines between the marker and amount, and no partial prices, words, or ranges.
 // Currency labels already written out in Telugu are left as they are.
-const INR = /(?:₹|(?<![\p{L}\p{N}])Rs\.?)[ \t\u00a0\u202f]*([+\-−]?[0-9౦-౯]+(?:,[0-9౦-౯]+)*)(?:\.([0-9౦-౯]{1,2}))?(?![\p{L}\p{N}]|[.,][\p{N}]|[ \t]*[-–—][ \t]*[0-9౦-౯])/giu;
+const INR = /(?:₹|(?<![\p{L}\p{N}])Rs\.?)[ \t\u00a0\u202f]*([+\-−]?[0-9౦-౯]+(?:,[0-9౦-౯]+)*)(?:\.([0-9౦-౯]{1,2}))?(కే|కు|కి|తో|లో|ను|ని|గా)?(?![\p{L}\p{N}]|[.,][\p{N}]|[ \t]*[-–—][ \t]*[0-9౦-౯])/giu;
 
 export function normalizeTeluguCurrency(text: string): string {
-  return text.replace(INR, (match, rawWhole: string, rawFraction?: string, offset: number = 0) => {
+  return text.replace(INR, (match, rawWhole: string, rawFraction: string | undefined, suffix: string | undefined, offset: number) => {
     const before = text.slice(Math.max(0, offset - 1), offset);
     // A leading sign outside the marker would otherwise become detached from the amount.
     if (/[+\-−–—]/.test(before)) return match;
@@ -57,6 +57,13 @@ export function normalizeTeluguCurrency(text: string): string {
     const paise = Number(toAscii(rawFraction ?? "").padEnd(2, "0"));
     const amount = rupees === 1 ? "ఒక రూపాయి" : cardinal(rupees).replace(/ (వందలు|వేలు|లక్షలు|కోట్లు)$/, (tail) => TERMINAL_FORMS[tail] ?? tail) + " రూపాయలు";
     const sign = /^[\-−]/.test(whole) ? "మైనస్ " : whole.startsWith("+") ? "ప్లస్ " : "";
-    return sign + amount + (paise ? " " + (paise === 1 ? "ఒక పైసా" : cardinal(paise) + " పైసలు") : "");
+    const inflect = (phrase: string) => {
+      if (!suffix) return phrase;
+      if (/లు$/.test(phrase)) return phrase.replace(/లు$/, suffix === "గా" ? "లుగా" : "ల" + suffix);
+      if (/రూపాయి$/.test(phrase) && suffix === "కు") return phrase + "కి";
+      return phrase + suffix;
+    };
+    const fraction = paise === 1 ? "ఒక పైసా" : cardinal(paise) + " పైసలు";
+    return sign + (paise ? amount + " " + inflect(fraction) : inflect(amount));
   });
 }
