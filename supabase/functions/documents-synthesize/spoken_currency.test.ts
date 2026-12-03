@@ -22,3 +22,10 @@ test("leaves malformed, incomplete, and ambiguous amounts unchanged", () => {
   const spoken = normalize("టికెట్ ₹150.");
   assert.equal(normalize(spoken), spoken);
 });
+
+test("handles adjacent Telugu suffixes found in newspaper copy", () => {
+  assert.equal(normalize("రుసుము ₹150గా నిర్ణయించారు. ₹1,250కు కిట్లు."),
+    "రుసుము నూట యాభై రూపాయలుగా నిర్ణయించారు. వెయ్యి రెండు వందల యాభై రూపాయలకు కిట్లు.");
+  assert.equal(normalize("₹1కు ₹25.50తో ₹50కుX"),
+    "ఒక రూపాయికి ఇరవై ఐదు రూపాయలు యాభై పైసలతో ₹50కుX");
+});
