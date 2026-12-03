@@ -4,6 +4,7 @@ import * as r2 from "../_shared/r2.ts";
 import { mp3Enabled, wavDurationSeconds, wavToMp3 } from "../_shared/mp3.ts";
 import { cloudTtsPaise, geminiTtsPaise, logCall } from "../_shared/usage.ts";
 import { isServiceRole } from "../_shared/pipeline.ts";
+import { normalizeTeluguCurrency } from "./spoken_currency.ts";
 import {
   cloudTtsConfigured,
   estimateMp3Seconds,
@@ -534,9 +535,13 @@ Deno.serve(async (req) => {
     }
     const text = body.text.trim();
     if (!text) return json({ error: "empty_text", message: "Text cannot be empty." }, 400);
-    const textHash = await sha256Hex(text);
-
     const langKey = (body.language || "te-IN").split("-")[0];
+    // Keep raw text for article validation. Only the synthesized copy changes.
+    const spokenText = langKey === "te" ? normalizeTeluguCurrency(text) : text;
+    // Old audio is a miss only if this request's pronunciation actually changed.
+    const textHash = await sha256Hex(
+      spokenText === text ? text : "te-currency-v1\0" + spokenText,
+    );
     const cfg = LANGUAGE_CONFIG[langKey] ?? LANGUAGE_CONFIG.te;
     const speaker = (body.speaker as string | undefined) || cfg.speaker;
     const readingStyle = (body.readingStyle as string | undefined) || undefined;
@@ -662,7 +667,7 @@ Deno.serve(async (req) => {
       ? body.chunkIndex as number
       : null;
     if (chunkIndex !== null) {
-      const parts = chunkText(text, GEMINI_CHUNK_LIMIT, FIRST_CHUNK_LIMIT);
+      const parts = chunkText(spokenText, GEMINI_CHUNK_LIMIT, FIRST_CHUNK_LIMIT);
       if (chunkIndex >= parts.length) {
         return json({
           error: "chunk_out_of_range",
@@ -764,7 +769,7 @@ Deno.serve(async (req) => {
     );
 
     const encoded = await renderAudio({
-      text,
+      text: spokenText,
       useCloud,
       surface,
       speaker,
