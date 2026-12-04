@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gativani_app/services/tts/pause_table.dart';
 import 'package:gativani_app/services/tts/sentence_reader.dart';
 
 class _FakeOutput implements SentenceOutput {
@@ -75,7 +76,7 @@ List<String> _played(_FakeOutput o) => o.log.where((l) => l.startsWith('play:'))
 void main() {
   test('reads every sentence in order and ends', () async {
     final out = _FakeOutput('on-device');
-    final r = SentenceReader(primary: out)..load(_story);
+    final r = SentenceReader(pauseTable: PauseTable.none, primary: out)..load(_story);
     expect(r.sentences.length, 4);
     await r.play();
     expect(_played(out), r.sentences);
@@ -85,7 +86,7 @@ void main() {
 
   test('prepares the next sentences ahead of time (look-ahead 2)', () async {
     final out = _FakeOutput('on-device', speakTime: const Duration(milliseconds: 30));
-    final r = SentenceReader(primary: out)..load(_story);
+    final r = SentenceReader(pauseTable: PauseTable.none, primary: out)..load(_story);
     final f = r.play();
     await Future<void>.delayed(const Duration(milliseconds: 10));
     final prepared = out.log.where((l) => l.startsWith('prepare:')).map((l) => l.substring(8)).toList();
@@ -95,7 +96,7 @@ void main() {
 
   test('pause and resume continue from the same sentence; stop keeps the position', () async {
     final out = _FakeOutput('on-device', speakTime: const Duration(milliseconds: 40));
-    final r = SentenceReader(primary: out)..load(_story);
+    final r = SentenceReader(pauseTable: PauseTable.none, primary: out)..load(_story);
     final f = r.play();
     await Future<void>.delayed(const Duration(milliseconds: 55)); // inside sentence 1
     await r.pause();
@@ -108,7 +109,7 @@ void main() {
     expect(r.state, ReaderState.ended);
 
     final out2 = _FakeOutput('on-device', speakTime: const Duration(milliseconds: 40));
-    final r2 = SentenceReader(primary: out2)..load(_story);
+    final r2 = SentenceReader(pauseTable: PauseTable.none, primary: out2)..load(_story);
     final f2 = r2.play();
     await Future<void>.delayed(const Duration(milliseconds: 55));
     await r2.stop();
@@ -123,7 +124,7 @@ void main() {
 
   test('seek and next/previous', () async {
     final out = _FakeOutput('on-device', speakTime: const Duration(milliseconds: 20));
-    final r = SentenceReader(primary: out)..load(_story);
+    final r = SentenceReader(pauseTable: PauseTable.none, primary: out)..load(_story);
     await r.seekToSentence(2);
     expect(r.index, 2);
     await r.play();
@@ -137,7 +138,7 @@ void main() {
 
   test('speed is passed to the output', () async {
     final out = _FakeOutput('on-device');
-    final r = SentenceReader(primary: out)..load(_story);
+    final r = SentenceReader(pauseTable: PauseTable.none, primary: out)..load(_story);
     await r.setSpeed(1.5);
     await r.play();
     expect(out.speed, 1.5);
@@ -146,7 +147,7 @@ void main() {
   test('falls back when the on-device voice fails to start', () async {
     final a = _FakeOutput('on-device', failInit: true);
     final b = _FakeOutput('system');
-    final r = SentenceReader(primary: a, fallback: b)..load(_story);
+    final r = SentenceReader(pauseTable: PauseTable.none, primary: a, fallback: b)..load(_story);
     await r.play();
     expect(_played(a), isEmpty);
     expect(_played(b), r.sentences);
@@ -158,7 +159,7 @@ void main() {
   test('falls back mid-story when one sentence fails, repeating that sentence on the fallback', () async {
     final a = _FakeOutput('on-device', failOn: 'మూడో');
     final b = _FakeOutput('system');
-    final r = SentenceReader(primary: a, fallback: b)..load(_story);
+    final r = SentenceReader(pauseTable: PauseTable.none, primary: a, fallback: b)..load(_story);
     await r.play();
     expect(_played(a), [r.sentences[0], r.sentences[1], r.sentences[2]]);
     expect(_played(b), [r.sentences[2], r.sentences[3]]);
@@ -168,7 +169,7 @@ void main() {
   test('falls back when the model is slower than real time', () async {
     final a = _FakeOutput('on-device', rtf: 1.6);
     final b = _FakeOutput('system');
-    final r = SentenceReader(primary: a, fallback: b)..load(_story);
+    final r = SentenceReader(pauseTable: PauseTable.none, primary: a, fallback: b)..load(_story);
     await r.play();
     expect(_played(a).length, 2, reason: 'the check needs 2 measured sentences');
     expect(_played(b), [r.sentences[2], r.sentences[3]]);
@@ -178,7 +179,7 @@ void main() {
   test('a fast model stays on-device', () async {
     final a = _FakeOutput('on-device', rtf: 0.3);
     final b = _FakeOutput('system');
-    final r = SentenceReader(primary: a, fallback: b)..load(_story);
+    final r = SentenceReader(pauseTable: PauseTable.none, primary: a, fallback: b)..load(_story);
     await r.play();
     expect(_played(b), isEmpty);
     expect(r.fallbackReason, isNull);
@@ -186,7 +187,7 @@ void main() {
 
   test('without a fallback a failure becomes an error state', () async {
     final a = _FakeOutput('on-device', failInit: true);
-    final r = SentenceReader(primary: a)..load(_story);
+    final r = SentenceReader(pauseTable: PauseTable.none, primary: a)..load(_story);
     await r.play();
     expect(r.state, ReaderState.error);
     expect(r.error, contains('failed to start'));
@@ -194,7 +195,7 @@ void main() {
 
   test('a second play() while playing does not start a second reader loop', () async {
     final out = _FakeOutput('on-device', speakTime: const Duration(milliseconds: 20));
-    final r = SentenceReader(primary: out)..load(_story);
+    final r = SentenceReader(pauseTable: PauseTable.none, primary: out)..load(_story);
     final f = r.play();
     await Future<void>.delayed(const Duration(milliseconds: 5));
     await r.play();

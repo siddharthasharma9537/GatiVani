@@ -147,8 +147,17 @@ Future<void> _run() async {
       packVersion: store.manifest.version,
       player: JustAudioWavPlayer()));
   final reader = SentenceReader(primary: timed);
-  reader.load(article);
+  // The article above has one sentence per line; real narration text has paragraphs (blank line between), so group the lines the
+  // way a story reads: headline, then paragraphs of 4 sentences, with a short subheading after the second paragraph.
+  final lines = article.split('\n');
+  final paras = <String>[lines.first];
+  for (var i = 1; i < lines.length; i += 4) {
+    paras.add(lines.sublist(i, i + 4 > lines.length ? lines.length : i + 4).join(' '));
+    if (paras.length == 3) paras.add('సహాయ చర్యలు ముమ్మరం');
+  }
+  reader.load(paras.join('\n\n'));
   say('sentences: ${reader.sentences.length}');
+  (web.window as JSObject).setProperty('__boundaries'.toJS, jsonEncode([for (final p in reader.parts) p.after.name]).toJS);
   final w = web.window as JSObject;
   w.setProperty('probeReader'.toJS, true.toJS);
   _mark('click_start');

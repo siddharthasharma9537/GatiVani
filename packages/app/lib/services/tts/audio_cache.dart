@@ -4,10 +4,14 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
-/// Cache key for one sentence: text + voice + voice-pack version (a new model version must not reuse old audio). Speed is not
-/// part of the key: sentences are always generated at 1.0x and the player changes the speed.
+/// Bump when the cached WAV's content changes for the same text. 2: the clips no longer end with 0.18 s of baked-in silence (the
+/// reader adds the break between parts), so entries made before are not found and age out of the LRU caches by themselves.
+const audioCacheFormat = '2';
+
+/// Cache key for one sentence: text + voice + voice-pack version + [audioCacheFormat] (a new model version must not reuse old audio).
+/// Speed is not part of the key: sentences are always generated at 1.0x and the player changes the speed.
 String audioCacheKey({required String text, required String voice, required String version}) =>
-    sha256.convert(utf8.encode('$version\u0000$voice\u0000$text')).toString();
+    sha256.convert(utf8.encode('$version\u0000$voice\u0000$text\u0000$audioCacheFormat')).toString();
 
 abstract class AudioCache {
   Future<Uint8List?> get(String key);
