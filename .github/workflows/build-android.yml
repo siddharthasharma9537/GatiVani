@@ -87,5 +87,9 @@ jobs:
           V=$(grep '^version:' pubspec.yaml | awk '{print $2}')
           sudo apt-get install -y -qq rclone
           umask 077; echo "$RCLONE_CONF" > "$RUNNER_TEMP/rclone.conf"
-          rclone --config "$RUNNER_TEMP/rclone.conf" copyto GatiVani.apk "gdrive:GatiVani/gativani-$V.apk"
+          # Upload to every remote in the config (one per Google account); one failing account does not stop the others.
+          for R in $(rclone --config "$RUNNER_TEMP/rclone.conf" listremotes); do
+            rclone --config "$RUNNER_TEMP/rclone.conf" copyto GatiVani.apk "${R}GatiVani/gativani-$V.apk" \
+              && echo "Copied to ${R}" || echo "::warning::Drive copy to ${R} failed"
+          done
           rm -f "$RUNNER_TEMP/rclone.conf"

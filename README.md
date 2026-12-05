@@ -230,7 +230,7 @@ secret. The download link works only while the repository is public.
 2.0.4) is also uploaded to `GatiVani/` in the owner's Google Drive by the `Copy to Google Drive`
 step of `build-android.yml`. It needs the secret `RCLONE_DRIVE_CONF`; without it the step is skipped
 with a warning. Setup: run `rclone config` locally, create a remote named `gdrive` of type `drive`
-with scope `drive.file`, then store the resulting `rclone.conf` text as that secret.
+with scope `drive.file`, then store the resulting `rclone.conf` text as that secret. The config may hold several remotes (one per Google account, any names); each build copies to all of them.
 
 Both apps share the Dart code, so a feature or fix applies to both; permissions, URL schemes and
 minimum OS versions are configured separately (`android/app/src/main/AndroidManifest.xml`,
