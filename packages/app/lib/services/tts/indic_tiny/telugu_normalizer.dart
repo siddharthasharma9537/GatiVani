@@ -239,12 +239,17 @@ class TeluguNormalizer {
   static String _extensions(String text) {
     var s = _asciiDigits(text);
     _abbrev.forEach((k, v) => s = s.replaceAll(k, v));
-    // "05.12.2026" reads "డిసెంబరు ఐదవ తేదీ రెండు వేల ఇరవై ఆరు" (month, day as an ordinal + తేదీ, year). When the text already has the
-    // word తేదీ next to the date, it is not said twice and the day is a plain number.
+    // A bare date "05.12.2026" reads "డిసెంబరు ఐదవ తేదీ రెండు వేల ఇరవై ఆరు" (month, day as an ordinal + తేదీ, year). When the date is
+    // followed by a case suffix ("05.12.2026న") or by తేదీ ("12.11.2026 తేదీన"), or తేదీ comes just before it, the day is a plain
+    // number and the suffix / word that is already there finishes it: "డిసెంబరు ఐదు రెండు వేల ఇరవై ఆరున", "… ఆరు తేదీన".
     String dateWords(String text, int start, int end, int d, int mo, int y) {
       final before = text.substring(0, start).trimRight().split(RegExp(r'\s+')).last;
-      final tedee = before == 'తేదీ' || text.substring(end).trimLeft().startsWith('తేదీ');
-      return tedee ? '${_months[mo - 1]} ${cardinal(d)}, ${cardinal(y)}' : '${_months[mo - 1]} ${_ordinalWord(d)} తేదీ ${cardinal(y)}';
+      final rest = text.substring(end);
+      final tedee = before == 'తేదీ' || rest.trimLeft().startsWith('తేదీ');
+      final suffix = rest.isNotEmpty && RegExp('^[\u0c15-\u0c39]').hasMatch(rest); // న, కు, లో … glued to the date
+      return tedee || suffix
+          ? '${_months[mo - 1]} ${cardinal(d)} ${cardinal(y)}'
+          : '${_months[mo - 1]} ${_ordinalWord(d)} తేదీ ${cardinal(y)}';
     }
     s = s.replaceAllMapped(_dateIso, (m) {
       final y = int.parse(m.group(1)!), mo = int.parse(m.group(2)!), d = int.parse(m.group(3)!);
