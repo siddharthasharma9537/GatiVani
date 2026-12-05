@@ -91,20 +91,86 @@ void main() {
     });
     test('rupees', () {
       expect(n.normalize('₹500'), 'ఐదు వందలు రూపాయలు');
-      expect(n.normalize('రూ. 10 వేలు'), 'పది వేలు రూపాయలు');
+      expect(n.normalize('రూ. 10 వేలు'), 'పది వేల రూపాయలు');
       expect(n.normalize('₹1,30,650'), '${TeluguNormalizer.cardinal(130650)} రూపాయలు');
-      expect(n.normalize('రూ.40 వేల కోట్లు'), 'నలభై వేల కోట్లు రూపాయలు');
+      expect(n.normalize('రూ.40 వేల కోట్లు'), 'నలభై వేల కోట్ల రూపాయలు');
+      expect(n.normalize('రూ. 15 కోట్లు'), 'పదిహేను కోట్ల రూపాయలు');
+      expect(n.normalize('రూ.1.5 లక్షలు'), 'ఒకటిన్నర లక్షల రూపాయలు');
+      expect(n.normalize('₹2.5 కోట్లు'), 'రెండున్నర కోట్ల రూపాయలు');
     });
     test('dates', () {
-      expect(n.normalize('12-11-2026'), 'నవంబరు పన్నెండు, రెండు వేల ఇరవై ఆరు');
-      expect(n.normalize('1/3/2025'), 'మార్చి ఒకటి, రెండు వేల ఇరవై ఐదు');
-      expect(n.normalize('31.12.1999'), 'డిసెంబరు ముప్పై ఒకటి, వెయ్యి తొమ్మిది వందల తొంభై తొమ్మిది');
+      expect(n.normalize('12-11-2026'), 'నవంబరు పన్నెండవ తేదీ రెండు వేల ఇరవై ఆరు');
+      expect(n.normalize('1/3/2025'), 'మార్చి మొదటి తేదీ రెండు వేల ఇరవై ఐదు');
+      expect(n.normalize('31.12.1999'), 'డిసెంబరు ముప్పై ఒకటవ తేదీ వెయ్యి తొమ్మిది వందల తొంభై తొమ్మిది');
       // not a date: month 13
       expect(n.normalize('5-13-2026'), isNot(contains('డిసెంబరు')));
     });
+    test('dates: "05.12.2026" = డిసెంబరు ఐదవ తేదీ రెండు వేల ఇరవై ఆరు, in every common written form', () {
+      const want = 'డిసెంబరు ఐదవ తేదీ రెండు వేల ఇరవై ఆరు';
+      for (final t in ['05.12.2026', '5.12.2026', '05-12-2026', '05/12/2026', '2026-12-05', '05.12.26']) {
+        expect(n.normalize(t), want, reason: t);
+      }
+      expect(n.normalize('ఈ నెల 05.12.2026న ఎన్నికలు'), 'ఈ నెల డిసెంబరు ఐదు రెండు వేల ఇరవై ఆరున ఎన్నికలు', reason: 'with the suffix న the day is a plain number');
+      expect(n.normalize('05.12.2026కు'), 'డిసెంబరు ఐదు రెండు వేల ఇరవై ఆరుకు');
+      expect(n.normalize('15.08.1947'), 'ఆగస్టు పదిహేనవ తేదీ వెయ్యి తొమ్మిది వందల నలభై ఏడు');
+    });
+    test('a date next to the word తేదీ does not say తేదీ twice', () {
+      expect(n.normalize('తేదీ 05-12-2026 నాడు'), 'తేదీ డిసెంబరు ఐదు రెండు వేల ఇరవై ఆరు నాడు');
+      expect(n.normalize('05.12.2026 తేదీన'), 'డిసెంబరు ఐదు రెండు వేల ఇరవై ఆరు తేదీన');
+      expect(n.normalize('12.11.2026 తేదీన'), 'నవంబరు పన్నెండు రెండు వేల ఇరవై ఆరు తేదీన');
+    });
+    test('things that are not dates stay as they were: month 13, three-part numbers, versions', () {
+      expect(n.normalize('25.30.2026'), isNot(contains('తేదీ')));
+      expect(n.normalize('5-13-2026'), isNot(contains('తేదీ')));
+      expect(n.normalize('2026-13-05'), isNot(contains('తేదీ')));
+    });
     test('times', () {
       expect(n.normalize('5:00'), 'ఐదు గంటలు');
-      expect(n.normalize('10:30'), 'పది గంటల ముప్పై నిమిషాలు');
+      expect(n.normalize('10:30'), 'పదిన్నర');
+      expect(n.normalize('10:45'), 'పది గంటల నలభై ఐదు నిమిషాలు');
+      expect(n.normalize('10:30 గంటలకు'), 'పదిన్నర గంటలకు', reason: 'the word గంటలకు is not said twice');
+    });
+    test('a time written with a dot is a time, not "eleven point three zero"', () {
+      expect(n.normalize('ఉదయం సుమారు 11.30 గంటల సమయంలో'), 'ఉదయం సుమారు పదకొండున్నర గంటల సమయంలో');
+      expect(n.normalize('రాత్రి 8.15 గంటలకు'), 'రాత్రి ఎనిమిది గంటల పదిహేను నిమిషాలకు');
+      expect(n.normalize('5.45 గంటలకు'), 'ఐదు గంటల నలభై ఐదు నిమిషాలకు');
+      expect(n.normalize('ఉదయం 9.00 గంటలకు'), 'ఉదయం తొమ్మిది గంటలకు');
+      expect(n.normalize('మధ్యాహ్నం 12.30 గంటలకు'), 'మధ్యాహ్నం పన్నెండున్నర గంటలకు');
+      expect(n.normalize('ఉదయం 6.30కు'), 'ఉదయం ఆరున్నరకు', reason: 'a time-of-day word before it is enough');
+      expect(n.normalize('సాయంత్రం 4.30 నుంచి 6.00 గంటల వరకు'), 'సాయంత్రం నాలుగున్నర నుంచి ఆరు గంటల వరకు');
+      expect(n.normalize('10.30 గంటల నుంచి 12.15 గంటల వరకు'), 'పదిన్నర గంటల నుంచి పన్నెండు గంటల పదిహేను నిమిషాల వరకు');
+      expect(n.normalize('1.30 గంటలకు'), 'ఒకటిన్నర గంటలకు');
+      expect(n.normalize('8.30 గంటలకు'), 'ఎనిమిదిన్నర గంటలకు');
+    });
+    test('time ranges: both ends are times', () {
+      expect(n.normalize('ఉదయం 10.30 నుంచి 11.00 వరకు'), 'ఉదయం పదిన్నర నుంచి పదకొండు గంటల వరకు');
+      expect(n.normalize('4.15 - 5.30 గంటల మధ్య'), 'నాలుగు గంటల పదిహేను నిమిషాలు - ఐదున్నర గంటల మధ్య');
+    });
+    test('an amount followed directly by a case suffix: "రూపాయలను", not "రూపాయలును"', () {
+      expect(n.normalize('రూ.79,900ను తిరిగి చెల్లించాలి'), 'డెబ్బై తొమ్మిది వేల తొమ్మిది వందలు రూపాయలను తిరిగి చెల్లించాలి');
+      expect(n.normalize('రూ.500కు'), 'ఐదు వందలు రూపాయలకు');
+    });
+    test('"Rs." amounts are rupees too', () {
+      expect(n.normalize('Rs.1,29,900'), 'ఒక లక్ష ఇరవై తొమ్మిది వేల తొమ్మిది వందలు రూపాయలు');
+    });
+    test('hundreds before a scale word take the joining form: "వెయ్యి రెండు వందల కోట్ల"', () {
+      expect(n.normalize('రూ. 1,200 కోట్లు'), 'వెయ్యి రెండు వందల కోట్ల రూపాయలు');
+      expect(n.normalize('300 కోట్లు'), 'మూడు వందల కోట్లు');
+      expect(n.normalize('300 మంది'), 'మూడు వందలు మంది');
+    });
+    test('a phone number written as 5 + 5 digits is read digit by digit', () {
+      expect(n.normalize('98765 43210'), 'తొమ్మిది ఎనిమిది ఏడు ఆరు ఐదు నాలుగు మూడు రెండు ఒకటి సున్నా');
+    });
+    test('a dotted number with no sign of a time stays a decimal', () {
+      expect(n.normalize('ఉష్ణోగ్రత 10.30 డిగ్రీలు'), 'ఉష్ణోగ్రత పది పాయింట్ మూడు సున్నా డిగ్రీలు');
+      expect(n.normalize('వృద్ధి 7.20 శాతం'), 'వృద్ధి ఏడు పాయింట్ రెండు సున్నా శాతం');
+      expect(n.normalize('ధర 11.99'), 'ధర పదకొండు పాయింట్ తొమ్మిది తొమ్మిది');
+      expect(n.normalize('25.30 గంటలకు'), isNot(contains('గంటల ముప్పై')), reason: 'hour 25 is not a time');
+    });
+    test('"2.5 లక్షల మంది" reads "రెండున్నర", other decimals stay "point"', () {
+      expect(n.normalize('2.5 లక్షల మంది'), 'రెండున్నర లక్షల మంది');
+      expect(n.normalize('3.5 శాతం'), 'మూడు పాయింట్ ఐదు శాతం');
+      expect(n.normalize('2.75 లక్షల'), 'రెండు పాయింట్ ఏడు ఐదు లక్షల');
     });
     test('decimals', () {
       expect(n.normalize('3.5'), 'మూడు పాయింట్ ఐదు');
@@ -124,7 +190,7 @@ void main() {
     test('a full news-style sentence', () {
       expect(
         n.normalize('దేశ జనాభాలో 15% మంది, 12-11-2026న ₹500 చెల్లించారు.'),
-        'దేశ జనాభాలో పదిహేను శాతం మంది, నవంబరు పన్నెండు, రెండు వేల ఇరవై ఆరున ఐదు వందలు రూపాయలు చెల్లించారు.',
+        'దేశ జనాభాలో పదిహేను శాతం మంది, నవంబరు పన్నెండు రెండు వేల ఇరవై ఆరున ఐదు వందలు రూపాయలు చెల్లించారు.',
       );
     });
   });
