@@ -55,3 +55,17 @@ jobs:
           gh release delete android-latest --cleanup-tag --yes || true
           gh release create android-latest GatiVani.apk update.json --prerelease --target "$GITHUB_SHA" \
             --title "Android latest ($V)" --notes "Rolling test build $V from $GITHUB_REF_NAME ($GITHUB_SHA). Signed with the project upload key when configured, else debug key; for testing only."
+      # Permanent copy of every released version (main only, so branch test builds don't collide on a version).
+      - name: Archive this version as its own release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(grep '^version:' pubspec.yaml | awk '{print $2}')
+          TAG="android-v${V%+*}-b${V#*+}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" GatiVani.apk --clobber
+          else
+            gh release create "$TAG" GatiVani.apk --target "$GITHUB_SHA" \
+              --title "GatiVani $V (Android)" --notes "Android build $V from main ($GITHUB_SHA)."
+          fi
