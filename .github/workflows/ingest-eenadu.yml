@@ -2,7 +2,7 @@ name: Ingest Eenadu Telangana
 
 # Daily: take new Eenadu_TELANGANA_dd-mm-yyyy.pdf files from the owner's Drive
 # folder and run them through pipeline-start, so they appear in the shared
-# Paper tab. Uses the RCLONE_DRIVE_CONF secret (already used for the APK copy);
+# Paper tab. Uses the RCLONE_DRIVE_READ_CONF secret (a drive.readonly login);
 # skips with a warning when it is not set.
 # LICENCE: Eenadu content is copyrighted; the handoff says to ask Ushodaya
 # Enterprises before hosted use. The owner chose to proceed.
@@ -31,12 +31,14 @@ jobs:
   ingest:
     runs-on: ubuntu-latest
     env:
-      RCLONE_CONF: ${{ secrets.RCLONE_DRIVE_CONF }}
+      # A read-all-Drive login (drive.readonly). The older RCLONE_DRIVE_CONF only sees
+      # files it created itself, so it cannot see the daily PDFs.
+      RCLONE_CONF: ${{ secrets.RCLONE_DRIVE_READ_CONF }}
     steps:
       - uses: actions/checkout@v4
       - name: Ingest
         run: |
-          if [ -z "$RCLONE_CONF" ]; then echo "::warning::RCLONE_DRIVE_CONF not set - skipped"; exit 0; fi
+          if [ -z "$RCLONE_CONF" ]; then echo "::warning::RCLONE_DRIVE_READ_CONF not set - skipped"; exit 0; fi
           sudo apt-get install -y -qq rclone
           umask 077; echo "$RCLONE_CONF" > "$RUNNER_TEMP/rclone.conf"
           export RCLONE_CONFIG="$RUNNER_TEMP/rclone.conf"
