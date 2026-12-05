@@ -9,12 +9,13 @@ Where the work is:
 | #28 | `main` | The whole on-device voice: normaliser, ONNX runtime, voice-pack download, sentence reader, Voice settings, credits | open, **conflicts with `main` (README.md only)** |
 | #33 | #28's branch | Web: run the model in a worker so playback does not freeze (gaps 0.9 s → ~85 ms, first sound 3.4 s → 1.3 s) + a measuring probe | draft |
 | #34 | #33's branch | Pause length by kind of break (sentence 450 ms, paragraph 650, …) instead of one fixed gap | draft |
+| #36 | #34's branch | Cloud voice by default, `ONDEVICE_TTS` build switch, saved voice choice loaded at start (the two fixes below) | draft |
 | #32 | `main` | Cloud voice only: read "రూ. 15" as words (`documents-synthesize`) | open |
 | #30 | `codex/eenadu-listen-review` | Owner-only prepared Paper audio (local review work) | draft, conflicts |
 
 ## 1. Merge order and what users get
 
-1. **Merge #33 into #28's branch, then #34 into it** (so the three arrive in `main` as one reviewed unit, one deploy event). Alone, #28 on the web is audibly worse: about 0.9 s dead air between sentences and 3.4 s to first sound.
+1. **Merge #33 into #28's branch, then #34, then #36 into it** (so the three arrive in `main` as one reviewed unit, one deploy event). Alone, #28 on the web is audibly worse: about 0.9 s dead air between sentences and 3.4 s to first sound.
 2. **Then #28 into `main`** after the fixes in section 2.
 3. **#32 is independent code** (cloud path, a different file) and can go before or after. It does not touch the on-device voice. The two now use *different rupee wording*: #32 leaves amounts with a printed scale word ("రూ. 40 వేల కోట్లు") as they are; the on-device normaliser reads them out and says "కోట్లు రూపాయలు" where "కోట్ల రూపాయలు" is the natural form (known, small fix, not done). Decide one policy before both are live, and note that merging #32 runs `deploy-functions.yml`, which redeploys **every** edge function to `sohum`.
 4. **#30 touches the same files as #28** (`playback_service.dart`, `settings_screen.dart`, `strings.dart`, `router.dart`, `pubspec.yaml`) and is already conflicting. Merge #28 first, then rebase #30. #30 and the "Listen" bar in the local review build only exist in the local review build (`EENADU_REVIEW=true`); normal users never see them.
@@ -22,10 +23,10 @@ Where the work is:
 
 ## 2. Before merging #28
 
-**Fix first (found while writing this list):**
-- [ ] **Default engine.** It is "Automatic": with no voice pack installed it uses the **phone's own Telugu voice before the cloud voice**. So the day this ships, listeners whose device has a Telugu voice would stop getting the cloud voice, and on web a Chrome Telugu voice can be an online Google voice (text leaves the browser). Proposal: ship with the default set to **Online (cloud)** until the on-device voice is approved; users opt in.
-- [ ] **Saved choice is not read at start-up.** `NarrationController.load()` runs only when the Voice settings or the Listen bar open, so a saved "Online voice" choice is ignored after a restart until Settings is opened. Call `load()` once at app start.
-- [ ] Resolve the README conflict with `main`.
+**Fixed in #36 (found while writing this list; merge #36 with the chain):**
+- [x] **Default engine.** Before #36 the default was "Automatic": with no voice pack it used the **phone's own Telugu voice before the cloud voice**, so listeners with a Telugu voice on the device would have stopped getting the cloud voice, and on web a Chrome Telugu voice can be an online Google voice. With #36 the default is **Online (cloud)**; On-device and Phone's voice stay selectable. The cloud default never queries the device's voices.
+- [x] **Saved choice is read at start-up.** Before #36 it was read only when Settings or the Listen bar opened. Now `main()` awaits `ensureLoaded()` and `readerFor()` waits for it.
+- [ ] Resolve the README conflict of #28 with `main` (still open).
 
 **Review points:** `playback_service.dart` hook (about 150 lines: local state, position, speed, sleep timer, resume); the voice-pack store (hash check, resume, versioned folder, delete); the web runner (worker + BigInt64 tensors); `pubspec.yaml` additions (`flutter_onnxruntime` MIT, `flutter_tts` MIT, `disk_space_plus` MIT-style, `crypto`); the web page loads ONNX Runtime Web from `cdn.jsdelivr.net` (pinned version) the first time someone uses the on-device voice.
 
@@ -44,7 +45,7 @@ Where the work is:
 - Pushing to `main` with changes under `packages/app/**` triggers `deploy-web.yml`, which builds the Flutter web app and deploys it to **Vercel**. The repo's secrets (`VERCEL_TOKEN`, `SUPABASE_ACCESS_TOKEN`) are set, so this **will run**.
 - The README says the live site is the **Cloudflare Worker `gativani`** and that the Vercel deploy "does not update it", and that how the Worker is updated is not documented in this repo. So: merging should not change what users see on the live site by itself, but it does produce a new Vercel production build, and **I could not confirm how the Worker gets its files**. Owner to confirm that before merging.
 - Changes under `supabase/functions/**` (only #32) would redeploy all edge functions.
-- When the Worker is eventually updated, users see the Voice block in Settings and, depending on the default (section 2), possibly a different voice on stories.
+- When the Worker is eventually updated, users see the Voice block in Settings; stories keep the cloud voice unless the listener picks another (with #36), or the build uses `ONDEVICE_TTS=default`.
 
 ## 4. Real-phone measurement plan
 
@@ -83,9 +84,9 @@ The browser probe is web-only, so a small native timing log is needed to get the
 
 ## 6. Rollback
 
-- **Today:** only a per-user choice (Settings → Voice → Online voice) and Delete voice pack. There is **no global switch**: if something is wrong after release, every user who has the on-device engine selected keeps it until they change it.
-- **Before release, add (about half a day, not built):** (a) default engine = Online; (b) a compile-time switch (`--dart-define=ONDEVICE_TTS=off`) that hides the Voice block and forces the cloud path; (c) optionally a remote flag the app reads at start (needs a decision on where it lives).
-- **Emergency:** revert the merge and redeploy the previous web build (Worker update process to be confirmed, section 3); the cloud path was not changed by #28 and keeps working; users can delete the downloaded pack.
+- **Build switch (in #36):** `flutter build ... --dart-define=ONDEVICE_TTS=off` hides the Voice block, ignores any saved choice and sends every story to the cloud path. `optin` (the default when the flag is absent) keeps the cloud voice by default with the options visible; `default` makes Automatic the default. A later web or app build with `off` is the rollback, no data migration needed (a listener's saved choice is left untouched).
+- **Per listener:** Settings → Voice → Online voice, and Delete voice pack.
+- **Still missing:** a remote flag that works without shipping a new build (needs a decision on where it lives). Until then, rolling back means a new build or reverting the merge and redeploying (how the Worker is updated is still to be confirmed, section 3). The cloud path was not changed by #28 and keeps working.
 
 ## 7. Not yet known
 
