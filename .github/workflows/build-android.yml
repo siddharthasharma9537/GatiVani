@@ -37,7 +37,7 @@ jobs:
         run: |
           if [ -z "$KS" ] || [ -z "$PW" ]; then echo "::warning::signing secrets not set - debug-signed build"; exit 0; fi
           echo "$KS" | base64 -d > android/upload-keystore.jks
-          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=upload\nstoreFile=../upload-keystore.jks\n' "$PW" "$PW" > android/key.properties
+          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=upload\nstoreFile=upload-keystore.jks\n' "$PW" "$PW" > android/key.properties
       - run: flutter build apk --release --target-platform android-arm64
       - uses: actions/upload-artifact@v4
         with:
