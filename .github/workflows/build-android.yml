@@ -8,6 +8,9 @@ on:
     branches: [main, feat/android-app]
     paths: ['packages/app/**', '.github/workflows/build-android.yml']
 
+permissions:
+  contents: write # publish the android-latest release
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
@@ -31,3 +34,15 @@ jobs:
         with:
           name: gativani-android-apk
           path: packages/app/build/app/outputs/flutter-apk/app-release.apk
+      # Rolling release read by the app's update check (UpdateService): update.json + the APK.
+      - name: Publish android-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(grep '^version:' pubspec.yaml | awk '{print $2}')
+          cp build/app/outputs/flutter-apk/app-release.apk GatiVani.apk
+          printf '{"version":"%s","build":%s,"apk":"https://github.com/%s/releases/download/android-latest/GatiVani.apk"}\n' \
+            "${V%+*}" "${V#*+}" "$GITHUB_REPOSITORY" > update.json
+          gh release delete android-latest --cleanup-tag --yes || true
+          gh release create android-latest GatiVani.apk update.json --prerelease --target "$GITHUB_SHA" \
+            --title "Android latest ($V)" --notes "Rolling test build $V from $GITHUB_REF_NAME ($GITHUB_SHA). Debug-signed; for testing only."

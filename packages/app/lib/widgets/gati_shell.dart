@@ -16,6 +16,7 @@ import '../services/edition_store.dart';
 import '../services/news_feed_service.dart';
 import '../services/playback_service.dart';
 import '../services/settings_provider.dart';
+import '../services/update_service.dart';
 import '../services/speech_stub.dart'
     if (dart.library.html) '../services/speech_web.dart' as speech;
 import 'assistant_sheet.dart';
@@ -64,6 +65,15 @@ class _GatiShellState extends State<GatiShell> with TickerProviderStateMixin {
   double _tabDir = 1;
 
   static const _revealFraction = 0.82; // panel takes 82%; the page peeks 18%
+
+  @override
+  void initState() {
+    super.initState();
+    // Android: offer a newer build if one is published (once per launch).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) UpdateService.checkAndPrompt(context);
+    });
+  }
 
   @override
   void dispose() {
