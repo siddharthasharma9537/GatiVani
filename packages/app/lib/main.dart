@@ -9,6 +9,7 @@ import "router.dart";
 import "services/auth_service.dart";
 import "services/gemini_key_store.dart";
 import "services/settings_provider.dart";
+import "services/tts/narration_controller.dart";
 import "url_strategy_stub.dart"
     if (dart.library.html) "url_strategy_web.dart";
 
@@ -69,6 +70,8 @@ void main() async {
   final settings = SettingsProvider();
   await settings.load();
   await GeminiKeyStore.load();
+  // The saved voice choice (cloud / on-device / phone) must be known before the first story is played.
+  await NarrationController.i.ensureLoaded();
   runApp(
     MultiProvider(
       providers: [

@@ -20,6 +20,26 @@ import 'voice_pack/voice_pack_store_factory.dart';
 /// Which voice reads a story. `auto` = on-device model when its voice pack is installed, else the device voice, else the cloud.
 enum NarrationEngine { auto, onDevice, system, cloud }
 
+/// Build-time switch for the on-device voice: `flutter build ... --dart-define=ONDEVICE_TTS=<value>`.
+/// - `optin` (the default when the flag is absent): the Voice settings are there, but listeners keep the cloud voice until they choose
+///   another one.
+/// - `default`: the on-device / phone voice is the default ("Automatic"), as soon as nothing else is chosen.
+/// - `off`: the on-device and phone voices are hidden and never used (the Voice block is not shown, a saved choice is ignored); every
+///   story goes to the cloud path. This is the rollback switch.
+enum OnDeviceMode {
+  off,
+  optIn,
+  asDefault;
+
+  static OnDeviceMode parse(String v) => switch (v.trim().toLowerCase()) {
+        'off' => OnDeviceMode.off,
+        'default' => OnDeviceMode.asDefault,
+        _ => OnDeviceMode.optIn,
+      };
+}
+
+const String kOnDeviceTtsFlag = String.fromEnvironment('ONDEVICE_TTS', defaultValue: 'optin');
+
 enum PackStatus { unknown, notInstalled, installing, installed, failed }
 
 /// Settings + voice-pack state + reader factory for on-device narration. [readerFor] returns null when the story should go to
@@ -36,7 +56,10 @@ class NarrationController extends ChangeNotifier {
     Future<TtsEngine> Function(VoicePackStore store)? engineBuilder,
     WavPlayer Function()? playerFactory,
     SentenceOutput Function()? systemOutputFactory,
-  })  : store = store ?? createVoicePackStore(VoicePackManifest.indicTinyTelugu),
+    OnDeviceMode? mode,
+  })  : mode = mode ?? OnDeviceMode.parse(kOnDeviceTtsFlag),
+        engine = (mode ?? OnDeviceMode.parse(kOnDeviceTtsFlag)) == OnDeviceMode.asDefault ? NarrationEngine.auto : NarrationEngine.cloud,
+        store = store ?? createVoicePackStore(VoicePackManifest.indicTinyTelugu),
         _cache = cache ?? LayeredAudioCache(MemoryAudioCache(), createDiskAudioCache()),
         _systemAvailable = systemVoiceAvailable ?? _deviceHasTeluguVoice,
         _engineBuilder = engineBuilder ?? _buildEngine,
@@ -55,8 +78,10 @@ class NarrationController extends ChangeNotifier {
     required WavPlayer Function() playerFactory,
     required SentenceOutput Function() systemOutputFactory,
     Duration idleRelease = const Duration(seconds: 90),
+    OnDeviceMode mode = OnDeviceMode.optIn,
   }) =>
       NarrationController._(
+        mode: mode,
         store: store,
         cache: cache,
         idleRelease: idleRelease,
@@ -77,7 +102,17 @@ class NarrationController extends ChangeNotifier {
   static const _kEngine = 'tts_engine';
   static const _kVoice = 'tts_voice';
 
-  NarrationEngine engine = NarrationEngine.auto;
+  /// The build-time mode (see [OnDeviceMode]).
+  final OnDeviceMode mode;
+
+  /// False when the on-device and phone voices are switched off at build time: the Voice settings are not shown.
+  bool get optionVisible => mode != OnDeviceMode.off;
+
+  /// The engine used when nothing was chosen: the cloud voice, unless the build makes the on-device voice the default.
+  NarrationEngine get defaultEngine => mode == OnDeviceMode.asDefault ? NarrationEngine.auto : NarrationEngine.cloud;
+
+  /// The chosen engine. Starts at [defaultEngine]; the saved choice replaces it once [ensureLoaded] / [load] ran.
+  NarrationEngine engine;
   String voice = 'female'; // 'female' | 'male'
   PackStatus packStatus = PackStatus.unknown;
   int packDone = 0;
@@ -101,14 +136,27 @@ class NarrationController extends ChangeNotifier {
     return IndicTinyEngine(config: config, runner: runner);
   }
 
-  /// Read the saved choices and look at the voice pack. Call once at start-up (or when the Voice settings open).
-  Future<void> load() async {
+  Future<void>? _prefsLoaded;
+
+  Future<void> _loadPrefs() async {
     try {
       final p = await SharedPreferences.getInstance();
-      engine = NarrationEngine.values.firstWhere((e) => e.name == p.getString(_kEngine), orElse: () => NarrationEngine.auto);
+      engine = NarrationEngine.values.firstWhere((e) => e.name == p.getString(_kEngine), orElse: () => defaultEngine);
       final v = p.getString(_kVoice);
       if (v == 'female' || v == 'male') voice = v!;
     } catch (_) {}
+    if (mode == OnDeviceMode.off) engine = NarrationEngine.cloud; // switched off at build time: a saved choice is ignored
+    notifyListeners();
+  }
+
+  /// Read the saved engine and voice once (later calls return the same result). Call at app start; [readerFor] also waits for it, so
+  /// a restart honours the saved choice without anyone opening the Voice settings.
+  Future<void> ensureLoaded() => _prefsLoaded ??= _loadPrefs();
+
+  /// Read the saved choices again and look at the voice pack (when the Voice settings or the Listen bar open).
+  Future<void> load() async {
+    _prefsLoaded = _loadPrefs();
+    await _prefsLoaded;
     if (packStatus != PackStatus.installing) {
       packStatus = await store.isInstalled() ? PackStatus.installed : PackStatus.notInstalled;
     }
@@ -116,6 +164,7 @@ class NarrationController extends ChangeNotifier {
   }
 
   Future<void> setEngine(NarrationEngine e) async {
+    if (mode == OnDeviceMode.off) return; // nothing but the cloud voice exists in this build
     engine = e;
     notifyListeners();
     try {
@@ -207,6 +256,9 @@ class NarrationController extends ChangeNotifier {
 
   /// A reader for [text], or null when the cloud path should narrate it.
   Future<SentenceReader?> readerFor(String text, {int startIndex = 0}) async {
+    await ensureLoaded();
+    // The cloud voice (the default) never even asks the device about its own voices.
+    if (mode == OnDeviceMode.off || engine == NarrationEngine.cloud) return null;
     final installed = packStatus == PackStatus.installed || (packStatus == PackStatus.unknown && await store.isInstalled());
     final system = engine != NarrationEngine.cloud && await _hasSystemVoice();
     SentenceOutput? primary;

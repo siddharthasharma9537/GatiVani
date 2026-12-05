@@ -8,6 +8,7 @@ import '../../design/components/gati_wordmark.dart';
 import '../../l10n/strings.dart';
 import '../../services/gemini_key_store.dart';
 import '../../services/settings_provider.dart';
+import '../../services/tts/narration_controller.dart';
 import 'voice_settings_section.dart';
 
 /// Dedicated Settings screen (menu → Settings): language, theme, playback
@@ -156,12 +157,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 20),
 
             // ── Voice (on-device TTS) ───────────────────────────────────────
-            VoiceSettingsSection(
-                p: p,
-                lang: lang,
-                sectionLabel: _sectionLabel,
-                card: _card,
-                choiceRow: _choiceRow),
+            if (NarrationController.i.optionVisible)
+              VoiceSettingsSection(
+                  p: p,
+                  lang: lang,
+                  sectionLabel: _sectionLabel,
+                  card: _card,
+                  choiceRow: _choiceRow),
 
             // ── Gemini API key (BYOK) ───────────────────────────────────────
             _sectionLabel(p, 'Gemini API key'),
