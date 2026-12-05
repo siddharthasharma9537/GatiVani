@@ -1,0 +1,17 @@
+{
+  "name": "gativani",
+  "account_id": "3a0b9fc93ebc2b62e45a6ec9fd5a8d17",
+  "compatibility_date": "2026-10-15",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "packages/app/build/web",
+    "not_found_handling": "single-page-application"
+  },
+  "routes": [
+    {
+      "pattern": "gativani.sohum.cc",
+      "custom_domain": true
+    }
+  ]
+}

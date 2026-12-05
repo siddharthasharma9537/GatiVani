@@ -36,8 +36,8 @@ Audio is stored in R2 when configured, otherwise in the public `audio` bucket.
 - **OCR**: Sarvam Vision, for digitizing newspaper page images
 - **TTS**: Gemini 2.5 Flash TTS (BYOK) or Google Cloud TTS, server-side (see above), or on the device with Indic Tiny TTS Telugu (section "On-device Telugu voice" below), or the device's own voice
 - **Hosting**: the web app is served from the Cloudflare Worker `gativani`
-  (since 2026-10-17). `deploy-web.yml` in this repo still deploys to Vercel; how
-  the Worker is updated is not documented in this repo.
+  (since 2026-10-17); config in `wrangler.jsonc`, runbook in `docs/CLOUDFLARE.md`.
+  `deploy-web.yml` deploys to the Worker, manually triggered only.
 
 ## Eenadu daily PDFs (personal use, the owner's Mac)
 
@@ -205,12 +205,11 @@ development against a local stack.
 
 ## Deployment
 
-Pushing to `main` can trigger two GitHub Actions workflows (their secrets are
-set):
+Pushing to `main` can trigger the edge-function deploy (its secret is set); the web
+deploy is run by hand:
 
-- `deploy-web.yml` — when `packages/app/**` changes, builds the Flutter web app and
-  deploys it to Vercel. The live site is on a Cloudflare Worker, so this does not
-  update it.
+- `deploy-web.yml` — manually triggered: builds the Flutter web app and deploys it to the
+  Cloudflare Worker `gativani` (needs the `CLOUDFLARE_API_TOKEN` secret; see `docs/CLOUDFLARE.md`).
 - `deploy-functions.yml` — when `supabase/functions/**` or `supabase/config.toml`
   changes, deploys **every** edge function to the `sohum` project (not only the
   changed ones).
