@@ -1,4 +1,4 @@
-package com.example.gativani
+package cc.sohum.gativani
 
 import io.flutter.embedding.android.FlutterActivity
 

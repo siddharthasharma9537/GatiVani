@@ -12,6 +12,9 @@
 -keep class io.flutter.plugins.**  { *; }
 -keep class io.flutter.embedding.** { *; }
 
+# ----- ONNX Runtime (flutter_onnxruntime: the on-device voice) -------------------
+-keep class ai.onnxruntime.** { *; }
+
 # ----- Kotlin coroutines ----------------------------------------------------
 -keepclassmembers class kotlinx.coroutines.** { volatile <fields>; }
 -dontwarn kotlinx.coroutines.**
