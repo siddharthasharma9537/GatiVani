@@ -9,6 +9,7 @@ import '../../l10n/strings.dart';
 import '../../services/gemini_key_store.dart';
 import '../../services/settings_provider.dart';
 import '../../services/tts/narration_controller.dart';
+import 'app_version_section.dart';
 import 'voice_settings_section.dart';
 
 /// Dedicated Settings screen (menu → Settings): language, theme, playback
@@ -244,6 +245,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ))),
             const SizedBox(height: 24),
+
+            // ── App version / updates ────────────────────────────────────────
+            AppVersionSection(p: p, sectionLabel: _sectionLabel, card: _card),
 
             // ── About ────────────────────────────────────────────────────────
             Center(
