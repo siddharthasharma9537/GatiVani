@@ -132,6 +132,24 @@ class _VoiceSettingsSectionState extends State<VoiceSettingsSection> {
               ]),
             ),
           ],
+          if (c.lastFallbackReason != null) ...[
+            const SizedBox(height: 12),
+            widget.card(
+              p,
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(tr(lang, 'vs_last_problem'), style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500, color: p.ink)),
+                  const SizedBox(height: 4),
+                  SelectableText(c.lastFallbackReason!, style: TextStyle(fontSize: 12, color: p.muted, height: 1.4)),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(onPressed: c.clearLastFallback, child: Text(tr(lang, 'vs_close'))),
+                  ),
+                ]),
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           widget.card(p, _pack(context, c)),
           const SizedBox(height: 20),

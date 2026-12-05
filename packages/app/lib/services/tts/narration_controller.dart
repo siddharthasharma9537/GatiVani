@@ -120,6 +120,25 @@ class NarrationController extends ChangeNotifier {
   bool get lyricAvailable => !kIsWeb;
 
   static const _kModel = 'tts_model';
+  static const _kLastFallback = 'tts_last_fallback';
+
+  /// Why the last on-device reading dropped to the phone voice (failed to start, failed on a sentence, or slower than real time).
+  /// Saved so the Voice settings can show it: the switch is otherwise silent.
+  String? lastFallbackReason;
+
+  void _recordFallback(String why) {
+    lastFallbackReason = why.length > 400 ? why.substring(0, 400) : why;
+    notifyListeners();
+    SharedPreferences.getInstance().then((p) => p.setString(_kLastFallback, lastFallbackReason!)).catchError((_) => false);
+  }
+
+  Future<void> clearLastFallback() async {
+    lastFallbackReason = null;
+    notifyListeners();
+    try {
+      (await SharedPreferences.getInstance()).remove(_kLastFallback);
+    } catch (_) {}
+  }
   static const _kEngine = 'tts_engine';
   static const _kVoice = 'tts_voice';
 
@@ -175,6 +194,7 @@ class NarrationController extends ChangeNotifier {
       final m = OnDeviceModel.values.firstWhere((e) => e.name == p.getString(_kModel), orElse: () => OnDeviceModel.indicTiny);
       model = (m == OnDeviceModel.lyricLite && !lyricAvailable) ? OnDeviceModel.indicTiny : m;
       packTotal = store.manifest.totalBytes;
+      lastFallbackReason = p.getString(_kLastFallback);
     } catch (_) {}
     if (mode == OnDeviceMode.off) engine = NarrationEngine.cloud; // switched off at build time: a saved choice is ignored
     notifyListeners();
@@ -336,6 +356,10 @@ class NarrationController extends ChangeNotifier {
     }
     _readers++;
     final r = _ClosingReader(primary: primary, fallback: fallback, onClosed: _readerClosed);
+    r.addListener(() {
+      final why = r.fallbackReason;
+      if (why != null && why != lastFallbackReason) _recordFallback(why);
+    });
     r.load(text, startIndex: startIndex);
     return r;
   }
