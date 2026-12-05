@@ -164,11 +164,13 @@ void main() {
       expect(r.live, 0);
     });
 
-    test('text with nothing readable gives empty audio', () async {
+    test('text with nothing readable gives a short silence, never an empty WAV (iOS cannot open one)', () async {
       final r = _FakeRunner();
       final e = LyricLiteEngine(config: _config(), tokenizer: tokenizer, runner: r);
       final audio = await e.synthesize('abc xyz');
-      expect(audio.samples, isEmpty);
+      expect(audio.samples.length, 7200); // 0.3 s at 24 kHz
+      expect(audio.samples.every((x) => x == 0), isTrue);
+      expect(audio.toWav().length, greaterThan(44));
       await e.dispose();
     });
   });

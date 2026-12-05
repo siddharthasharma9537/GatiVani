@@ -31,6 +31,7 @@ class LyricLiteEngine implements TtsEngine {
   static const mainGraph = 'flow_lm_main_int8';
   static const flowGraph = 'flow_lm_flow_int8';
   static const decoderGraph = 'mimi_decoder_int8';
+  static const _silenceSeconds = 0.3; // returned for text with nothing readable
   static const _decodeChunk = 12; // frames per decoder call
   static const _eosThreshold = -4.0;
   static const _flowOffset =
@@ -103,6 +104,9 @@ class LyricLiteEngine implements TtsEngine {
       audio.add(pcm);
       total += pcm.length;
     }
+    // A sentence with nothing the model can read (an English headline, a bare number, punctuation) gives no audio at all. iOS's player
+    // refuses a WAV with no samples ("Cannot Open", -11828), which sent the whole story to the phone voice: give it a short silence.
+    if (total == 0) return TtsAudio(Float32List((_silenceSeconds * config.sampleRate).round()), config.sampleRate);
     final out = Float32List(total);
     var at = 0;
     for (final a in audio) {
