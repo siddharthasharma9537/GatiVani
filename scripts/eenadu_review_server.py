@@ -246,6 +246,16 @@ class Store:
         return out
 
     @staticmethod
+    def _learned_pick(blocks):
+        """{body block id: headline block id} from the model named by EENADU_GROUP_MODEL, or {} when unset (the rule alone)."""
+        path = os.environ.get("EENADU_GROUP_MODEL")
+        if not path:
+            return {}
+        import eenadu_grouping
+        w, _ = eenadu_grouping.load(path)
+        return eenadu_grouping.assign(blocks, w)
+
+    @staticmethod
     def _articles(blocks, pictures=()):
         """FIRST CUT grouping: a headline block starts an article; the body blocks that follow, in the PDF's own order,
         belong to it until the next headline. Blocks before the first headline are grouped as 'page furniture'.
@@ -258,13 +268,16 @@ class Store:
                 arts.append({"headline": " ".join(l["converted"] for l in b["lines"]), "blockIds": [b["id"]], "_boxes": [b["box"]],
                              "_idx": [i], "_hb": b["box"]})
         cur = None
+        learned = Store._learned_pick(blocks)
         for i, b in enumerate(blocks):
             if b["kind"] == "headline":
                 cur = next(a for a in arts if a["_idx"][0] == i)
                 continue
             bx = b["box"]
             best, bgap = None, 1e9
-            for a in arts:
+            if b["id"] in learned:                 # optional learned grouping (EENADU_GROUP_MODEL); off by default
+                best = next((a for a in arts if a["blockIds"][0] == learned[b["id"]]), None)
+            for a in ([] if best else arts):
                 hb = a["_hb"]
                 gap = bx[1] - hb[3]
                 ov = min(bx[2], hb[2]) - max(bx[0], hb[0])
