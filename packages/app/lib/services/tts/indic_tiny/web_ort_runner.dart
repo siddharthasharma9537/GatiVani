@@ -30,7 +30,11 @@ class WebOrtRunner implements OnnxRunner {
     await ensureOrtLoaded();
     final url = locations[graph];
     if (url == null) throw ArgumentError('Unknown graph $graph');
-    ((_ort['env'] as JSObject)['wasm'] as JSObject)['numThreads'] = threads.toJS;
+    final wasm = (_ort['env'] as JSObject)['wasm'] as JSObject;
+    wasm['numThreads'] = threads.toJS;
+    // Run the WASM inference in ONNX Runtime Web's own worker: on the main thread each sentence's synthesis (0.5-1.5 s) froze the page,
+    // and the next clip could not start until it finished (measured: ~0.9 s gaps between sentences).
+    wasm['proxy'] = true.toJS;
     final opts = JSObject();
     opts['executionProviders'] = ['wasm'.toJS].toJS;
     final create = (_ort['InferenceSession'] as JSObject).callMethod<JSPromise<JSObject>>('create'.toJS, url.toJS, opts);
@@ -41,7 +45,7 @@ class WebOrtRunner implements OnnxRunner {
     final ctor = _ort['Tensor'] as JSFunction;
     final dims = t.shape.map((d) => d.toJS).toList().toJS;
     if (t.floats != null) {
-      return ctor.callAsConstructorVarArgs<JSObject>(['float32'.toJS, t.floats!.toJS, dims]);
+      return ctor.callAsConstructorVarArgs<JSObject>(['float32'.toJS, Float32List.fromList(t.floats!).toJS, dims]); // a copy: the proxy worker takes ownership (transfers) of the buffer
     }
     final ints = t.ints!;
     final big = (globalContext['BigInt64Array'] as JSFunction).callAsConstructor<JSObject>(ints.length.toJS);
