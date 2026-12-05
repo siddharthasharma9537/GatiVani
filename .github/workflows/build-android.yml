@@ -57,15 +57,35 @@ jobs:
             --title "Android latest ($V)" --notes "Rolling test build $V from $GITHUB_REF_NAME ($GITHUB_SHA). Signed with the project upload key when configured, else debug key; for testing only."
       # Permanent copy of every released version (main only, so branch test builds don't collide on a version).
       - name: Archive this version as its own release
+        id: archive
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           V=$(grep '^version:' pubspec.yaml | awk '{print $2}')
           TAG="android-v${V%+*}-b${V#*+}"
+          # First build of a new major.minor (e.g. 2.1.x) also goes to Google Drive; patch bumps do not.
+          MM=$(echo "${V%+*}" | cut -d. -f1,2)
+          if gh release list --limit 200 --json tagName -q '.[].tagName' | grep -v -x "$TAG" \
+              | awk -v p="android-v${MM}." 'index($0,p)==1{f=1} END{exit !f}'; then
+            echo "drive=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "drive=true" >> "$GITHUB_OUTPUT"
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" GatiVani.apk --clobber
           else
             gh release create "$TAG" GatiVani.apk --target "$GITHUB_SHA" \
               --title "GatiVani $V (Android)" --notes "Android build $V from main ($GITHUB_SHA)."
           fi
+      - name: Copy to Google Drive (first build of a new major.minor)
+        if: github.ref == 'refs/heads/main' && steps.archive.outputs.drive == 'true'
+        env:
+          RCLONE_CONF: ${{ secrets.RCLONE_DRIVE_CONF }}
+        run: |
+          if [ -z "$RCLONE_CONF" ]; then echo "::warning::RCLONE_DRIVE_CONF not set - skipping Google Drive copy"; exit 0; fi
+          V=$(grep '^version:' pubspec.yaml | awk '{print $2}')
+          sudo apt-get install -y -qq rclone
+          umask 077; echo "$RCLONE_CONF" > "$RUNNER_TEMP/rclone.conf"
+          rclone --config "$RUNNER_TEMP/rclone.conf" copyto GatiVani.apk "gdrive:GatiVani/gativani-$V.apk"
+          rm -f "$RUNNER_TEMP/rclone.conf"

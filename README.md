@@ -31,13 +31,14 @@ Audio is stored in R2 when configured, otherwise in the public `audio` bucket.
 
 ## Stack
 
-- **App**: Flutter (web-first via `flutter build web`; iOS/Android capable)
+- **App**: Flutter: web, Android (APK) and iOS (see "Mobile builds and releases" below)
 - **Backend**: Supabase (the shared `sohum` project) — Postgres, Storage, and Deno Edge Functions
 - **OCR**: Sarvam Vision, for digitizing newspaper page images
 - **TTS**: Gemini 2.5 Flash TTS (BYOK) or Google Cloud TTS, server-side (see above), or on the device with Indic Tiny TTS Telugu (section "On-device Telugu voice" below), or the device's own voice
 - **Hosting**: the web app is served from the Cloudflare Worker `gativani`
   (since 2026-10-17); config in `wrangler.jsonc`, runbook in `docs/CLOUDFLARE.md`.
-  `deploy-web.yml` deploys to the Worker, manually triggered only.
+  `deploy-web.yml` deploys to the Worker on every push to `main` that touches the app
+  (and can be run by hand against any branch; that puts the branch on the live site).
 
 ## Eenadu daily PDFs (personal use, the owner's Mac)
 
@@ -203,13 +204,47 @@ Edge functions run against a linked Supabase project — see
 `supabase/config.toml`. Use the Supabase CLI (`supabase start`) for local
 development against a local stack.
 
+## Mobile builds and releases
+
+Every push to `main` (and to `feat/android-app`) that touches `packages/app/**` builds both apps in
+GitHub Actions; nothing is built on a developer machine. Flutter is pinned to 3.44.0 in the workflows.
+
+| Workflow | Output |
+|---|---|
+| `build-android.yml` | arm64 release APK. Signed with the upload key when the `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` secrets exist, else the debug key. |
+| `build-ios.yml` | **Unsigned** `.ipa` artifact (`gativani-ios-unsigned`). It can be sideloaded (Sideloadly, AltStore, SideStore) but not installed as is; TestFlight needs an Apple Developer account and signing secrets, not set up. iOS minimum is 16. |
+
+**Android releases.** On every build the APK is published to the rolling GitHub release
+`android-latest` together with `update.json` (`{version, build, apk}`). On `main`, each build is
+also kept as a permanent release `android-v<version>-b<build>`.
+
+**In-app update check (Android only).** At launch the app (`lib/services/update_service.dart`)
+reads `update.json` from `android-latest` and, if its build number is higher than the installed
+one, offers to open the APK link. **Bump `version:` in `packages/app/pubspec.yaml` (the build number
+after `+` must increase) for every release you want users to be offered.** Updates only install over
+an older build when both are signed with the same key, so keep the upload keystore safe: it is
+stored only as a GitHub secret and in the owner's private backup, and cannot be recovered from either
+secret. The download link works only while the repository is public.
+
+**Google Drive copies.** The first build of each new major.minor version (for example 2.1.0, not
+2.0.4) is also uploaded to `GatiVani/` in the owner's Google Drive by the `Copy to Google Drive`
+step of `build-android.yml`. It needs the secret `RCLONE_DRIVE_CONF`; without it the step is skipped
+with a warning. Setup: run `rclone config` locally, create a remote named `gdrive` of type `drive`
+with scope `drive.file`, then store the resulting `rclone.conf` text as that secret.
+
+Both apps share the Dart code, so a feature or fix applies to both; permissions, URL schemes and
+minimum OS versions are configured separately (`android/app/src/main/AndroidManifest.xml`,
+`ios/Runner/Info.plist`). The sign-in deep link `gativani://login-callback` must be in the Supabase
+project's Redirect URLs.
+
 ## Deployment
 
-Pushing to `main` can trigger the edge-function deploy (its secret is set); the web
-deploy is run by hand:
+Pushing to `main` triggers the edge-function deploy (when function files change) and the web
+deploy (when the app changes):
 
-- `deploy-web.yml` — manually triggered: builds the Flutter web app and deploys it to the
-  Cloudflare Worker `gativani` (needs the `CLOUDFLARE_API_TOKEN` secret; see `docs/CLOUDFLARE.md`).
+- `deploy-web.yml` — builds the Flutter web app and deploys it to the Cloudflare Worker
+  `gativani` (needs the `CLOUDFLARE_API_TOKEN` secret; see `docs/CLOUDFLARE.md`). It runs on
+  pushes to `main` and can be started by hand on any branch.
 - `deploy-functions.yml` — when `supabase/functions/**` or `supabase/config.toml`
   changes, deploys **every** edge function to the `sohum` project (not only the
   changed ones).
