@@ -30,7 +30,7 @@ iso() { echo "${1:6:4}-${1:3:2}-${1:0:2}"; }   # dd-mm-yyyy -> yyyy-mm-dd
 list() {
   for R in $(rclone listremotes); do
     # Diagnostics on stderr: which remote, how many files it can see, how many match.
-    all=$(rclone lsf "$R" -R --files-only 2>/tmp/rclone.err | tee /tmp/rclone.all | wc -l)
+    all=$(rclone lsf "$R" -R --fast-list --files-only 2>/tmp/rclone.err | tee /tmp/rclone.all | wc -l) || echo "rclone lsf exited non-zero for ${R}" >&2
     hit=$(grep -cE '(^|/)Eenadu_TELANGANA_[0-9]{2}-[0-9]{2}-[0-9]{4}\.pdf$' /tmp/rclone.all || true)
     echo "remote ${R} ($(rclone config show "${R%:}" 2>/dev/null | grep -E '^(type|scope)' | tr '\n' ' ')): sees $all file(s), $hit Eenadu_TELANGANA PDF(s)" >&2
     [ ! -s /tmp/rclone.err ] || { echo "rclone errors for ${R}:" >&2; head -5 /tmp/rclone.err >&2; }
