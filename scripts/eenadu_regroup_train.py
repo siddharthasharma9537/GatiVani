@@ -5,6 +5,9 @@ Softmax over the candidate headlines of each body block, numpy only. Prints a le
 current rule (Store._articles) and writes the weights to ~/eenadu-review/regroup/model.json. Nothing in the repo changes.
 
   ~/eenadu-env/bin/python scripts/eenadu_regroup_train.py 27-11-2026 [more dates...]
+
+Two opinions: Gemini's regrouping (labels) and, where fetched (eenadu_sarvam_fetch.py), Sarvam's layout (block boxes, tags and
+reading order). A body block becomes a training label only where both name the same headline; the rest are counted and left out.
 """
 import json
 import os
@@ -36,11 +39,40 @@ def load_pages(dates):
             pg = store.page("TELANGANA", date, p)
             with open(path) as f:
                 lab = json.load(f)
-            pages.append(page_data("%s p%d" % (date, p), pg["blocks"], pg["articles"], lab))
+            spath = os.path.join(SARVAM, date, "p%d.json" % p)
+            sv = json.load(open(spath)) if os.path.exists(spath) else None
+            pages.append(page_data("%s p%d" % (date, p), pg["blocks"], pg["articles"], lab, sv))
     return pages
 
 
-def page_data(name, blocks, arts, lab):
+SARVAM = os.environ.get("EENADU_SARVAM_DIR", os.path.expanduser("~/eenadu-review/sarvam"))
+
+
+def sarvam_pick(blocks, sv):
+    """Sarvam's own answer: each PDF body block goes to the PDF headline that comes last before it in Sarvam's reading order."""
+    def where(b):                                      # Sarvam block holding most of this PDF block, as (reading_order)
+        best, ba = None, 0.0
+        x0, y0, x1, y1 = b["box"]
+        for sb in sv["blocks"]:
+            a0, b0, a1, b1 = sb["bbox_norm"]
+            inter = max(0, min(x1, a1) - max(x0, a0)) * max(0, min(y1, b1) - max(y0, b0))
+            if inter > ba:
+                best, ba = sb["reading_order"], inter
+        area = max((x1 - x0) * (y1 - y0), 1e-9)
+        return best if ba >= 0.5 * area else None
+    pos = {b["id"]: where(b) for b in blocks}
+    heads = [(pos[b["id"]], b["id"]) for b in blocks if b["kind"] == "headline" and pos[b["id"]] is not None]
+    pick = {}
+    for b in blocks:
+        if b["kind"] != "body" or pos[b["id"]] is None:
+            continue
+        before = [h for h in heads if h[0] <= pos[b["id"]]]
+        if before:
+            pick[b["id"]] = max(before)[1]
+    return pick
+
+
+def page_data(name, blocks, arts, lab, sv=None):
     """Per body block: the set of headline ids that are right (the headline blocks of its Gemini story), plus the rule's pick."""
     kind = {b["id"]: b["kind"] for b in blocks}
     truth = {}
@@ -57,7 +89,13 @@ def page_data(name, blocks, arts, lab):
         for i in a["blockIds"]:
             if kind[i] == "body" and h:
                 rule[i] = h
-    return {"name": name, "blocks": blocks, "truth": truth, "rule": rule, "pairs": G.pairs(blocks)}
+    stat = {"both": 0, "gemini_only": 0}
+    if sv:
+        sp = sarvam_pick(blocks, sv)
+        agreed = {i: heads for i, heads in truth.items() if sp.get(i) in heads}
+        stat = {"both": len(agreed), "gemini_only": len(truth) - len(agreed)}
+        truth = agreed
+    return {"name": name, "blocks": blocks, "truth": truth, "rule": rule, "pairs": G.pairs(blocks), "stat": stat}
 
 
 def design(pages):
@@ -106,6 +144,11 @@ def main():
     pages = [p for p in load_pages(dates) if p["truth"]]
     if not pages:
         sys.exit("no labels under %s: run eenadu_regroup_label.py first" % OUT)
+    both = sum(p["stat"]["both"] for p in pages)
+    gonly = sum(p["stat"]["gemini_only"] for p in pages)
+    if both or gonly:
+        print("Gemini vs Sarvam: %d body blocks agree (used for training), %d disagree (left out, %.0f%% agreement)" % (
+            both, gonly, 100 * both / (both + gonly)))
     allx = np.concatenate([np.stack([r[2] for r in pg["pairs"]]) for pg in pages if pg["pairs"]])
     mu, sd = allx.mean(0), allx.std(0)
     mu[0], sd[0] = 0.0, 1.0
