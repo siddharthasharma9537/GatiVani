@@ -103,7 +103,7 @@ void main() {
   late _Engine engine;
   var builds = 0;
 
-  NarrationController make({bool system = true, Duration idle = const Duration(milliseconds: 50)}) {
+  NarrationController make({bool system = true, Duration idle = const Duration(milliseconds: 50), OnDeviceMode mode = OnDeviceMode.asDefault}) {
     SharedPreferences.setMockInitialValues({});
     store = _Store();
     engine = _Engine();
@@ -119,6 +119,7 @@ void main() {
       playerFactory: _Player.new,
       systemOutputFactory: _System.new,
       idleRelease: idle,
+      mode: mode,
     );
   }
 
