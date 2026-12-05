@@ -132,7 +132,7 @@ class IoVoicePackStore implements VoicePackStore {
   Future<Map<String, String>> modelLocations() async {
     final d = await _dir();
     return {
-      for (final g in const ['text_encoder', 'flow_decoder', 'vocoder']) g: '${d.path}/$g.onnx',
+      for (final g in manifest.graphs) g: '${d.path}/$g.onnx',
     };
   }
 }

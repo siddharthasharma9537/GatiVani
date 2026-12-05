@@ -6,6 +6,7 @@ import 'package:just_audio/just_audio.dart';
 import 'audio_cache.dart';
 import 'sentence_reader.dart';
 import 'tts_engine.dart';
+import 'wav_temp_stub.dart' if (dart.library.io) 'wav_temp_io.dart';
 
 /// Plays one WAV clip. Completes when the clip ended or [stop] was called.
 abstract class WavPlayer {
@@ -17,7 +18,8 @@ abstract class WavPlayer {
   Future<void> dispose();
 }
 
-/// [WavPlayer] on just_audio. The clip goes in as a data: URI (a sentence is ~0.5-1 MB), which every platform's player takes.
+/// [WavPlayer] on just_audio. The clip is played from a temporary file on Android and iOS (iOS cannot open a data: URI) and as a data: URI
+/// in the browser (a sentence is ~0.5-1 MB).
 /// A NEW AudioPlayer is made for every clip: reusing one player and calling setAudioSource again left the web player on its first
 /// clip, so the first sentence was heard over and over while the reader moved on. just_audio's own audio-session handling pauses
 /// for a phone call or another app's audio and resumes afterwards.
@@ -39,8 +41,9 @@ class JustAudioWavPlayer implements WavPlayer {
     final sub = p.processingStateStream.listen((s) {
       if (s == ProcessingState.completed && !done.isCompleted) done.complete();
     });
+    final path = await writeTempWav(wav);
     try {
-      await p.setAudioSource(AudioSource.uri(Uri.dataFromBytes(wav, mimeType: 'audio/wav')));
+      await p.setAudioSource(path != null ? AudioSource.file(path) : AudioSource.uri(Uri.dataFromBytes(wav, mimeType: 'audio/wav')));
       await p.setSpeed(_speed);
       if (!done.isCompleted) unawaited(p.play());
       await done.future;
@@ -48,6 +51,7 @@ class JustAudioWavPlayer implements WavPlayer {
       await sub.cancel();
       if (identical(_p, p)) _p = null;
       await p.dispose();
+      if (path != null) await deleteTempWav(path);
     }
   }
 
