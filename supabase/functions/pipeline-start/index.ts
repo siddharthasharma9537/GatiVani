@@ -221,6 +221,21 @@ Deno.serve(async (req) => {
       .update({ newspaper_id: newspaperId, status: "pages", updated_at: new Date().toISOString() })
       .eq("id", jobId);
 
+    // Cut every page out once, here, and store it, so each page worker loads
+    // a ~1-2 MB file instead of the whole edition (a ~30 MB daily made the
+    // workers run out of memory). Removed again by pipeline-finalize.
+    for (let i = 0; i < totalPages; i++) {
+      const single = await PDFDocument.create();
+      const [pg] = await single.copyPages(pdf, [i]);
+      single.addPage(pg);
+      const { error: splitErr } = await supabase.storage.from("uploads")
+        .upload(`pages/${jobId}/${i + 1}.pdf`, await single.save(), {
+          contentType: "application/pdf",
+          upsert: true,
+        });
+      if (splitErr) throw new Error(`page split ${i + 1}: ${splitErr.message}`);
+    }
+
     // Start the first batch. Each worker claims the next page as it finishes,
     // so the pipeline sustains itself from here without waiting on cron.
     const started = await claimAndFire(supabase, jobId, CONCURRENCY);

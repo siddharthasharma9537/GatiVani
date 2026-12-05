@@ -89,6 +89,11 @@ Deno.serve(async (req) => {
         .then(() => {}, () => {});
     }
 
+    // The per-page files pipeline-start cut from the source PDF.
+    await supabase.storage.from("uploads")
+      .remove(Array.from({ length: Number(job.total_pages ?? 0) }, (_, i) => `pages/${jobId}/${i + 1}.pdf`))
+      .then(() => {}, () => {});
+
     // An edition where every page failed is a failed edition, however
     // cleanly each individual page reported its failure.
     const succeeded = counts.articles > 0;
