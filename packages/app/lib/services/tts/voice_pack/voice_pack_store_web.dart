@@ -123,7 +123,7 @@ class WebVoicePackStore implements VoicePackStore {
   Future<Map<String, String>> modelLocations() async {
     final cache = await _cache();
     final out = <String, String>{};
-    for (final g in const ['text_encoder', 'flow_decoder', 'vocoder']) {
+    for (final g in manifest.graphs) {
       final name = '$g.onnx';
       out[g] = _blobUrls[name] ??= await () async {
         final r = await _match(cache, manifest.urlFor(manifest.file(name)).toString());

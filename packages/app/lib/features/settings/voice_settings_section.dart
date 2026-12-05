@@ -48,7 +48,7 @@ class _VoiceSettingsSectionState extends State<VoiceSettingsSection> {
         backgroundColor: p.surface,
         title: Text(tr(widget.lang, 'vs_credits'), style: TextStyle(color: p.ink, fontSize: 16)),
         content: SingleChildScrollView(
-          child: SelectableText(voicePackCredits, style: TextStyle(color: p.ink, fontSize: 12.5, height: 1.45)),
+          child: SelectableText(NarrationController.i.model == OnDeviceModel.lyricLite ? lyricLiteCredits : voicePackCredits, style: TextStyle(color: p.ink, fontSize: 12.5, height: 1.45)),
         ),
         actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr(widget.lang, 'vs_close')))],
       ),
@@ -102,15 +102,36 @@ class _VoiceSettingsSectionState extends State<VoiceSettingsSection> {
               ]),
             ),
           ),
-          const SizedBox(height: 12),
-          widget.card(
-            p,
-            Column(children: [
-              widget.choiceRow(p, tr(lang, 'vs_voice_female'), c.voice == 'female', () => c.setVoice('female')),
-              Divider(height: 1, color: p.line),
-              widget.choiceRow(p, tr(lang, 'vs_voice_male'), c.voice == 'male', () => c.setVoice('male')),
-            ]),
-          ),
+          if (c.lyricAvailable && (c.engine == NarrationEngine.auto || c.engine == NarrationEngine.onDevice)) ...[
+            const SizedBox(height: 12),
+            widget.card(
+              p,
+              Semantics(
+                container: true,
+                label: tr(lang, 'vs_model_group'),
+                child: Column(children: [
+                  widget.choiceRow(p, tr(lang, 'vs_model_standard'), c.model == OnDeviceModel.indicTiny,
+                      () => c.setModel(OnDeviceModel.indicTiny),
+                      subtitle: tr(lang, 'vs_model_standard_sub')),
+                  Divider(height: 1, color: p.line),
+                  widget.choiceRow(p, tr(lang, 'vs_model_hq'), c.model == OnDeviceModel.lyricLite,
+                      () => c.setModel(OnDeviceModel.lyricLite),
+                      subtitle: tr(lang, 'vs_model_hq_sub')),
+                ]),
+              ),
+            ),
+          ],
+          if (c.model == OnDeviceModel.indicTiny) ...[
+            const SizedBox(height: 12),
+            widget.card(
+              p,
+              Column(children: [
+                widget.choiceRow(p, tr(lang, 'vs_voice_female'), c.voice == 'female', () => c.setVoice('female')),
+                Divider(height: 1, color: p.line),
+                widget.choiceRow(p, tr(lang, 'vs_voice_male'), c.voice == 'male', () => c.setVoice('male')),
+              ]),
+            ),
+          ],
           const SizedBox(height: 12),
           widget.card(p, _pack(context, c)),
           const SizedBox(height: 20),
@@ -121,7 +142,7 @@ class _VoiceSettingsSectionState extends State<VoiceSettingsSection> {
 
   Widget _pack(BuildContext context, NarrationController c) {
     final p = widget.p, lang = widget.lang;
-    final size = _mb(VoicePackManifest.indicTinyTelugu.totalBytes);
+    final size = _mb(c.store.manifest.totalBytes);
     final installing = c.packStatus == PackStatus.installing;
     final installed = c.packStatus == PackStatus.installed;
     final pct = c.packTotal == 0 ? 0.0 : (c.packDone / c.packTotal).clamp(0.0, 1.0);

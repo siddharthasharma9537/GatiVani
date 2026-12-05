@@ -9,6 +9,10 @@ import 'audio_cache_factory.dart';
 import 'indic_tiny/config.dart';
 import 'indic_tiny/engine.dart';
 import 'indic_tiny/runner_factory.dart';
+import 'lyric_lite/config.dart' as lyric;
+import 'lyric_lite/engine.dart' as lyric;
+import 'lyric_lite/ort_runner.dart' as lyric;
+import 'lyric_lite/tokenizer.dart' as lyric;
 import 'on_device_output.dart';
 import 'sentence_reader.dart';
 import 'system_voice_output.dart';
@@ -42,6 +46,10 @@ const String kOnDeviceTtsFlag = String.fromEnvironment('ONDEVICE_TTS', defaultVa
 
 enum PackStatus { unknown, notInstalled, installing, installed, failed }
 
+/// Which on-device model reads: the small standard voice (Indic Tiny, two voices) or the higher-quality, larger and slower Lyric Lite
+/// (one voice). Each has its own voice pack.
+enum OnDeviceModel { indicTiny, lyricLite }
+
 /// Settings + voice-pack state + reader factory for on-device narration. [readerFor] returns null when the story should go to
 /// the cloud path (the app's existing server narration).
 ///
@@ -50,6 +58,7 @@ enum PackStatus { unknown, notInstalled, installing, installed, failed }
 class NarrationController extends ChangeNotifier {
   NarrationController._({
     VoicePackStore? store,
+    VoicePackStore? lyricStore,
     AudioCache? cache,
     this.idleRelease = const Duration(seconds: 90),
     Future<bool> Function()? systemVoiceAvailable,
@@ -59,7 +68,8 @@ class NarrationController extends ChangeNotifier {
     OnDeviceMode? mode,
   })  : mode = mode ?? OnDeviceMode.parse(kOnDeviceTtsFlag),
         engine = (mode ?? OnDeviceMode.parse(kOnDeviceTtsFlag)) == OnDeviceMode.asDefault ? NarrationEngine.auto : NarrationEngine.cloud,
-        store = store ?? createVoicePackStore(VoicePackManifest.indicTinyTelugu),
+        _indicStore = store ?? createVoicePackStore(VoicePackManifest.indicTinyTelugu),
+        _lyricStore = lyricStore ?? createVoicePackStore(VoicePackManifest.lyricLiteTelugu),
         _cache = cache ?? LayeredAudioCache(MemoryAudioCache(), createDiskAudioCache()),
         _systemAvailable = systemVoiceAvailable ?? _deviceHasTeluguVoice,
         _engineBuilder = engineBuilder ?? _buildEngine,
@@ -72,6 +82,7 @@ class NarrationController extends ChangeNotifier {
   @visibleForTesting
   factory NarrationController.test({
     required VoicePackStore store,
+    VoicePackStore? lyricStore,
     required AudioCache cache,
     required Future<bool> Function() systemVoiceAvailable,
     required Future<TtsEngine> Function(VoicePackStore store) engineBuilder,
@@ -83,6 +94,7 @@ class NarrationController extends ChangeNotifier {
       NarrationController._(
         mode: mode,
         store: store,
+        lyricStore: lyricStore ?? store,
         cache: cache,
         idleRelease: idleRelease,
         systemVoiceAvailable: systemVoiceAvailable,
@@ -91,7 +103,8 @@ class NarrationController extends ChangeNotifier {
         systemOutputFactory: systemOutputFactory,
       );
 
-  final VoicePackStore store;
+  final VoicePackStore _indicStore;
+  final VoicePackStore _lyricStore;
   final AudioCache _cache;
   final Duration idleRelease;
   final Future<bool> Function() _systemAvailable;
@@ -99,6 +112,14 @@ class NarrationController extends ChangeNotifier {
   final WavPlayer Function() _playerFactory;
   final SentenceOutput Function() _systemOutput;
 
+  /// The voice pack of the chosen on-device model.
+  VoicePackStore get store => model == OnDeviceModel.lyricLite ? _lyricStore : _indicStore;
+
+  /// The on-device model in use (see [OnDeviceModel]). Lyric Lite runs on the phone only, not in the browser.
+  OnDeviceModel model = OnDeviceModel.indicTiny;
+  bool get lyricAvailable => !kIsWeb;
+
+  static const _kModel = 'tts_model';
   static const _kEngine = 'tts_engine';
   static const _kVoice = 'tts_voice';
 
@@ -131,6 +152,13 @@ class NarrationController extends ChangeNotifier {
   }
 
   static Future<TtsEngine> _buildEngine(VoicePackStore store) async {
+    if (store.manifest.id == VoicePackManifest.lyricLiteTelugu.id) {
+      return lyric.LyricLiteEngine(
+        config: lyric.LyricConfig.fromJson(await store.readText('bundle.json')),
+        tokenizer: lyric.LyricTokenizer.fromJson(await store.readText('tokenizer.json')),
+        runner: lyric.OrtLyricRunner(await store.modelLocations()),
+      );
+    }
     final config = IndicTinyConfig.fromJson(await store.readText('config.json'), await store.readText('onnx_manifest.json'));
     final runner = createOnnxRunner(await store.modelLocations(), threads: 2);
     return IndicTinyEngine(config: config, runner: runner);
@@ -144,6 +172,9 @@ class NarrationController extends ChangeNotifier {
       engine = NarrationEngine.values.firstWhere((e) => e.name == p.getString(_kEngine), orElse: () => defaultEngine);
       final v = p.getString(_kVoice);
       if (v == 'female' || v == 'male') voice = v!;
+      final m = OnDeviceModel.values.firstWhere((e) => e.name == p.getString(_kModel), orElse: () => OnDeviceModel.indicTiny);
+      model = (m == OnDeviceModel.lyricLite && !lyricAvailable) ? OnDeviceModel.indicTiny : m;
+      packTotal = store.manifest.totalBytes;
     } catch (_) {}
     if (mode == OnDeviceMode.off) engine = NarrationEngine.cloud; // switched off at build time: a saved choice is ignored
     notifyListeners();
@@ -169,6 +200,22 @@ class NarrationController extends ChangeNotifier {
     notifyListeners();
     try {
       (await SharedPreferences.getInstance()).setString(_kEngine, e.name);
+    } catch (_) {}
+  }
+
+  /// Switch between the standard and the high-quality on-device model. The shared engine is closed (the next sentence loads the other
+  /// one) and the pack status is read again for the model now chosen. Ignored while a pack is downloading.
+  Future<void> setModel(OnDeviceModel m) async {
+    if (mode == OnDeviceMode.off || m == model || packStatus == PackStatus.installing) return;
+    if (m == OnDeviceModel.lyricLite && !lyricAvailable) return;
+    await _releaseEngine();
+    model = m;
+    packTotal = store.manifest.totalBytes;
+    packError = null;
+    packStatus = await store.isInstalled() ? PackStatus.installed : PackStatus.notInstalled;
+    notifyListeners();
+    try {
+      (await SharedPreferences.getInstance()).setString(_kModel, m.name);
     } catch (_) {}
   }
 
