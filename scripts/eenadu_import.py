@@ -6,7 +6,7 @@ OCR is paid for text. A story whose headline is a picture is sent as a JPEG crop
 edge function reads it with Sarvam as the backup.
 
   ~/eenadu-env/bin/python scripts/eenadu_import.py 28-11-2026            # dry run: builds the stories, prints a summary
-  ~/eenadu-env/bin/python scripts/eenadu_import.py 28-11-2026 --post     # sends them (needs CRON_SECRET in the environment)
+  ~/eenadu-env/bin/python scripts/eenadu_import.py 28-11-2026 --post     # sends them (needs IMPORT_SECRET in the environment)
 
 Personal use only; see the handoff note about asking Ushodaya Enterprises before hosted use.
 """
@@ -64,7 +64,7 @@ def build(date, edition="TELANGANA"):
 
 def post(payload, secret):
     req = urllib.request.Request(URL, json.dumps(payload).encode(), {
-        "Content-Type": "application/json", "apikey": ANON, "Authorization": "Bearer " + ANON, "x-cron-secret": secret})
+        "Content-Type": "application/json", "apikey": ANON, "Authorization": "Bearer " + ANON, "x-import-secret": secret})
     with urllib.request.urlopen(req, timeout=170) as r:
         return json.load(r)
 
@@ -82,9 +82,9 @@ def main():
     if not a.post:
         print("dry run: nothing sent. First story:", json.dumps({k: v[:80] if isinstance(v, str) else v for k, v in stories[0].items() if k != "graphicJpegB64"}, ensure_ascii=False))
         return
-    secret = os.environ.get("CRON_SECRET")
+    secret = os.environ.get("IMPORT_SECRET")
     if not secret:
-        sys.exit("set CRON_SECRET in the environment (same value as the Supabase function secret)")
+        sys.exit("set IMPORT_SECRET in the environment (same value as the Supabase function secret)")
     title = "Eenadu TELANGANA %s %s %s" % (d, m, y)
     for i in range(0, len(stories), CHUNK):
         r = post({"title": title, "publicationDate": "%s-%s-%s" % (y, m, d), "replace": i == 0, "stories": stories[i:i + CHUNK]}, secret)

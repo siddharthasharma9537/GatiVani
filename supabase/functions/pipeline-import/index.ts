@@ -4,7 +4,7 @@
 // (a headline printed as a picture): the Mac sends a JPEG crop and this
 // function reads it with the same OCR helper the page pipeline uses.
 //
-// Gated by the CRON_SECRET header, like storage-cleanup. Writes the same
+// Gated by its own IMPORT_SECRET (header x-import-secret), separate from CRON_SECRET. Writes the same
 // newspapers/articles rows pipeline-page does, so the Paper tab shows them
 // with no app change.
 
@@ -14,7 +14,7 @@ import { estimateDurationSeconds, normalizeToPdf, ocrPageToHtml } from "../_shar
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-cron-secret",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-import-secret",
 };
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -47,8 +47,8 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
 
-  const secret = Deno.env.get("CRON_SECRET") ?? "";
-  if (!secret || req.headers.get("x-cron-secret") !== secret) return json({ error: "forbidden" }, 403);
+  const secret = Deno.env.get("IMPORT_SECRET") ?? "";
+  if (!secret || req.headers.get("x-import-secret") !== secret) return json({ error: "forbidden" }, 403);
 
   const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
   const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
