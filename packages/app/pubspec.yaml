@@ -2,7 +2,7 @@ name: gativani_app
 description: "GatiVani - Newspaper audio companion for daily commuters. Listen to your favorite newspapers during your commute."
 publish_to: 'none'
 
-version: 2.0.0+2
+version: 2.0.2+4
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -59,6 +59,7 @@ dependencies:
   shared_preferences: ^2.2.0
   web: ^1.0.0
   disk_space_plus: ^0.2.6
+  package_info_plus: ^9.0.1
 
 dev_dependencies:
   flutter_test:

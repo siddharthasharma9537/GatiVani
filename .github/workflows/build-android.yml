@@ -1,0 +1,57 @@
+name: build-android
+
+# Release APK (arm64) on every app change, alongside build-ios. Signed with the debug key unless
+# android/key.properties is provided; fine for testing, not for Play Store.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, feat/android-app]
+    paths: ['packages/app/**', '.github/workflows/build-android.yml']
+
+permissions:
+  contents: write # publish the android-latest release
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.44.0"
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      # Stable signing key (so updates install over older builds). Without the secrets the build is debug-signed.
+      - name: Set up release signing
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS" ] || [ -z "$PW" ]; then echo "::warning::signing secrets not set - debug-signed build"; exit 0; fi
+          echo "$KS" | base64 -d > android/upload-keystore.jks
+          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=upload\nstoreFile=upload-keystore.jks\n' "$PW" "$PW" > android/key.properties
+      - run: flutter build apk --release --target-platform android-arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gativani-android-apk
+          path: packages/app/build/app/outputs/flutter-apk/app-release.apk
+      # Rolling release read by the app's update check (UpdateService): update.json + the APK.
+      - name: Publish android-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(grep '^version:' pubspec.yaml | awk '{print $2}')
+          cp build/app/outputs/flutter-apk/app-release.apk GatiVani.apk
+          printf '{"version":"%s","build":%s,"apk":"https://github.com/%s/releases/download/android-latest/GatiVani.apk"}\n' \
+            "${V%+*}" "${V#*+}" "$GITHUB_REPOSITORY" > update.json
+          gh release delete android-latest --cleanup-tag --yes || true
+          gh release create android-latest GatiVani.apk update.json --prerelease --target "$GITHUB_SHA" \
+            --title "Android latest ($V)" --notes "Rolling test build $V from $GITHUB_REF_NAME ($GITHUB_SHA). Signed with the project upload key when configured, else debug key; for testing only."

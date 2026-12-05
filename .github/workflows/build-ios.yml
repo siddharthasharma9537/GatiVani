@@ -1,0 +1,34 @@
+name: build-ios
+
+# Unsigned iOS build: proves the app compiles for iOS and uploads an unsigned .ipa.
+# It cannot be installed on a device as is (no signing). Add signing secrets for TestFlight/ad-hoc.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, feat/android-app]
+    paths: ['packages/app/**', '.github/workflows/build-ios.yml']
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: packages/app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.44.0"
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign
+      - name: Package unsigned .ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qr gativani-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gativani-ios-unsigned
+          path: packages/app/gativani-unsigned.ipa

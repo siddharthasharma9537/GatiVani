@@ -27,6 +27,7 @@ class NarrationSegmenter {
   };
   static final _hasLetterOrDigit = RegExp(r'[\p{L}\p{N}]', unicode: true);
   static final _ws = RegExp(r'\s');
+  static final _teluguInitial = RegExp('^[క-హ][ా-ౌం]?\$');
   static final _dateline = RegExp('^\\s*(?:ఈనాడు|న్యూస్‌?టుడే)\\s*[-–,]?\\s*[^:.\\n]{0,140}:\\s*');
   static final _quote = RegExp('(?:\'\'|“|")(.*?)(?:\'\'|”|"|\$)', dotAll: true);
   static final _terminal = RegExp(r'[.?!।॥…:]["”’)]*$');
@@ -143,6 +144,8 @@ class NarrationSegmenter {
     if (_abbreviations.contains(token)) return true;
     // an initial: one capital Latin letter
     if (token.length == 1 && RegExp(r'[A-Z]').hasMatch(token)) return true;
+    // a Telugu initial: one consonant with an optional vowel sign / anusvara ("టి.", "కె.", "వై.")
+    if (_teluguInitial.hasMatch(token)) return true;
     // "కి.మీ." : the piece before this dot sits after another dot
     return b > start && p[b - 1] == '.' && _abbreviations.contains(token);
   }
