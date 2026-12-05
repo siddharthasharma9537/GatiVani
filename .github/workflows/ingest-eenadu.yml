@@ -1,0 +1,47 @@
+name: Ingest Eenadu Telangana
+
+# Daily: take new Eenadu_TELANGANA_dd-mm-yyyy.pdf files from the owner's Drive
+# folder and run them through pipeline-start, so they appear in the shared
+# Paper tab. Uses the RCLONE_DRIVE_CONF secret (already used for the APK copy);
+# skips with a warning when it is not set.
+# LICENCE: Eenadu content is copyrighted; the handoff says to ask Ushodaya
+# Enterprises before hosted use. The owner chose to proceed.
+
+on:
+  schedule:
+    - cron: "30 1 * * *" # 07:00 IST
+  workflow_dispatch:
+    inputs:
+      dryRun:
+        description: "List what would be ingested, upload nothing"
+        type: boolean
+        default: true
+      since:
+        description: "First date to consider (dd-mm-yyyy)"
+        default: "28-11-2026"
+      max:
+        description: "Most editions per run"
+        default: "3"
+
+concurrency:
+  group: ingest-eenadu
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    env:
+      RCLONE_CONF: ${{ secrets.RCLONE_DRIVE_CONF }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ingest
+        run: |
+          if [ -z "$RCLONE_CONF" ]; then echo "::warning::RCLONE_DRIVE_CONF not set - skipped"; exit 0; fi
+          sudo apt-get install -y -qq rclone
+          umask 077; echo "$RCLONE_CONF" > "$RUNNER_TEMP/rclone.conf"
+          export RCLONE_CONFIG="$RUNNER_TEMP/rclone.conf"
+          export SINCE='${{ inputs.since || '28-11-2026' }}' MAX='${{ inputs.max || '3' }}'
+          # Scheduled runs are real; manual runs default to a dry run.
+          if [ '${{ github.event_name }}' = workflow_dispatch ] && [ '${{ inputs.dryRun }}' = true ]; then export DRY_RUN=1; fi
+          bash scripts/ingest-eenadu.sh
+          rm -f "$RCLONE_CONFIG"
