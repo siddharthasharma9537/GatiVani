@@ -86,3 +86,6 @@ gativani-extraction/CHALLENGE/artifacts/*.pdf
 gativani-extraction/CHALLENGE/artifacts/*.png
 gativani-extraction/CHALLENGE/artifacts/*.jpg
 gativani-extraction/CHALLENGE/artifacts/crops/
+
+# Cloudflare deployment state
+.wrangler/

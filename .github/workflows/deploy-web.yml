@@ -1,31 +1,22 @@
-name: Deploy Web to Vercel
+name: Deploy Web to Cloudflare
 
-# Builds the Flutter web bundle and ships it to Vercel production — the
-# same flow previous manual deploys used (vercel.json serves the pre-built
-# packages/app/build/web). Requires the VERCEL_TOKEN repo secret — create
-# one at https://vercel.com/account/tokens then run:
-#   gh secret set VERCEL_TOKEN
-# Until the secret exists this workflow skips (does not fail).
-# Re-trigger by pushing any change under packages/app/ (or to this file).
+# Builds the Flutter web app and deploys it to the Cloudflare Worker `gativani` (static assets; see wrangler.jsonc and
+# docs/CLOUDFLARE.md). Replaces the old Vercel deploy: the Vercel team is blocked ("fair use limits"), and the live site
+# (gativani.sohum.cc) is the Worker, which the Vercel job never updated.
+#
+# MANUAL ONLY, on purpose: running it puts the current branch on the live site. To deploy on every push to main instead, add
+#   push: { branches: [main], paths: ["packages/app/**", "wrangler.jsonc", ".github/workflows/deploy-web.yml"] }
+# under `on:` once the owner wants that.
+#
+# Needs the repo secret CLOUDFLARE_API_TOKEN (scoped to the account in wrangler.jsonc, permission to edit Workers). Without it
+# the job skips with a warning instead of failing.
 
 on:
-  push:
-    branches: [main, feature/live-discovery]
-    paths:
-      - "packages/app/**"
-      - "vercel.json"
-      - ".github/workflows/deploy-web.yml"
   workflow_dispatch:
 
 concurrency:
   group: deploy-web
-  cancel-in-progress: true
-
-env:
-  # Not secrets — the team and project this repo deploys to. With these set
-  # the Vercel CLI needs no `vercel link` step.
-  VERCEL_ORG_ID: team_dZVFQQ4xzX6LvNm18nhjW824
-  VERCEL_PROJECT_ID: prj_OVe7Rumqf36AntBAxHZSrUl6X6vB
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -35,27 +26,32 @@ jobs:
       - name: Skip if secret missing
         id: gate
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
-          if [ -z "$VERCEL_TOKEN" ]; then
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "::warning::VERCEL_TOKEN not set — web deploy skipped"
+            echo "::warning::CLOUDFLARE_API_TOKEN not set — web deploy skipped"
           fi
       - uses: subosito/flutter-action@v2
         if: steps.gate.outputs.skip != 'true'
         with:
           channel: stable
+          flutter-version: "3.44.0"
           cache: true
       - name: Build Flutter web
         if: steps.gate.outputs.skip != 'true'
+        # No --dart-define: ONDEVICE_TTS defaults to "optin" (cloud voice by default, on-device voice selectable).
+        # Never add EENADU_REVIEW=true here: it compiles in the local-only review screens.
         run: |
           cd packages/app
           flutter pub get
           flutter build web --release
-      - name: Deploy to Vercel (production)
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.skip != 'true'
+        with:
+          node-version: "22"
+      - name: Deploy to Cloudflare (production)
         if: steps.gate.outputs.skip != 'true'
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: |
-          npm i -g vercel
-          vercel deploy --prod --yes --token "$VERCEL_TOKEN"
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes wrangler@4.151.0 deploy
