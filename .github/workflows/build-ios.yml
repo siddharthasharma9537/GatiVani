@@ -5,7 +5,7 @@ name: build-ios
 on:
   workflow_dispatch:
   push:
-    branches: [feat/android-app]
+    branches: [main, feat/android-app]
     paths: ['packages/app/**', '.github/workflows/build-ios.yml']
 
 jobs:

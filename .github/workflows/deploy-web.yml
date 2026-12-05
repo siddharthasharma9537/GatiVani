@@ -4,15 +4,17 @@ name: Deploy Web to Cloudflare
 # docs/CLOUDFLARE.md). Replaces the old Vercel deploy: the Vercel team is blocked ("fair use limits"), and the live site
 # (gativani.sohum.cc) is the Worker, which the Vercel job never updated.
 #
-# MANUAL ONLY, on purpose: running it puts the current branch on the live site. To deploy on every push to main instead, add
-#   push: { branches: [main], paths: ["packages/app/**", "wrangler.jsonc", ".github/workflows/deploy-web.yml"] }
-# under `on:` once the owner wants that.
+# Runs on every push to main that touches the app (enabled 2026-12-05 at the owner's request) and can still be run by hand
+# (workflow_dispatch puts the chosen branch on the live site).
 #
 # Needs the repo secret CLOUDFLARE_API_TOKEN (scoped to the account in wrangler.jsonc, permission to edit Workers). Without it
 # the job skips with a warning instead of failing.
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['packages/app/**', 'wrangler.jsonc', '.github/workflows/deploy-web.yml']
 
 concurrency:
   group: deploy-web
