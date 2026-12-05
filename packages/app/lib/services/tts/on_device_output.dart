@@ -86,7 +86,7 @@ class OnDeviceOutput implements SentenceOutput {
     required this.cache,
     required this.packVersion,
     required this.player,
-    this.gapSeconds = 0.18,
+    this.gapSeconds = 0.0,
   });
 
   final Future<TtsEngine> Function() engineFactory;

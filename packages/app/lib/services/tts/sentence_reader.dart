@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'narration_segmenter.dart';
+import 'pause_table.dart';
 
 /// Reads one sentence aloud. Implementations: the on-device model ([OnDeviceOutput]) and the device's own voice
 /// ([SystemVoiceOutput]).
@@ -43,6 +44,7 @@ class SentenceReader extends ChangeNotifier {
     required SentenceOutput primary,
     SentenceOutput? fallback,
     NarrationSegmenter segmenter = const NarrationSegmenter(),
+    this.pauseTable = PauseTable.approved,
     this.lookAhead = 2,
     this.maxRealTimeFactor = 1.0,
     this.minSamplesForSpeedCheck = 2,
@@ -54,9 +56,15 @@ class SentenceReader extends ChangeNotifier {
   SentenceOutput? _fallback;
   final NarrationSegmenter _segmenter;
   final int lookAhead;
+
+  /// Pause after each kind of break between parts (the clips carry no silence of their own).
+  final PauseTable pauseTable;
   final double maxRealTimeFactor;
   final int minSamplesForSpeedCheck;
 
+  List<NarrationPart> parts = const [];
+
+  /// The texts of [parts] (what is spoken, one per clip).
   List<String> sentences = const [];
   int index = 0;
   ReaderState state = ReaderState.idle;
@@ -76,7 +84,8 @@ class SentenceReader extends ChangeNotifier {
   /// Load a story's narration text. Keeps nothing of the previous story.
   void load(String text, {int startIndex = 0}) {
     stop();
-    sentences = _segmenter.split(text);
+    parts = _segmenter.splitParts(text);
+    sentences = [for (final p in parts) p.text];
     index = startIndex.clamp(0, sentences.isEmpty ? 0 : sentences.length - 1);
     _prepared.clear();
     state = ReaderState.idle;
@@ -180,6 +189,17 @@ class SentenceReader extends ChangeNotifier {
     }
   }
 
+  /// Wait [d] (the break between two parts). Stops early when the reader is stopped or restarted; the clock does not run while
+  /// the reader is paused, so pause + resume inside a break does not shorten it.
+  Future<void> _pause(Duration d, int epoch) async {
+    var left = d.inMilliseconds;
+    const tick = 20;
+    while (left > 0 && epoch == _epoch) {
+      await Future<void>.delayed(const Duration(milliseconds: tick));
+      if (state != ReaderState.paused) left -= tick;
+    }
+  }
+
   Future<void> _run(int epoch) async {
     try {
       while (epoch == _epoch && index < sentences.length) {
@@ -202,9 +222,13 @@ class SentenceReader extends ChangeNotifier {
           continue; // same sentence again on the fallback
         }
         if (epoch != _epoch) return; // stopped or restarted while speaking: keep the position
+        final boundary = parts[index].after;
         index++;
         _played++;
         notifyListeners();
+        _prefetch(index + 1, epoch); // keep synthesising through the pause
+        if (index < sentences.length) await _pause(pauseTable.after(boundary, speed: speed), epoch);
+        if (epoch != _epoch) return;
         final rtf = _out.realTimeFactor;
         if (_fallback != null && rtf != null && _played >= minSamplesForSpeedCheck && rtf > maxRealTimeFactor) {
           await _useFallback('${_out.label} is slower than real time (${rtf.toStringAsFixed(2)}x)');

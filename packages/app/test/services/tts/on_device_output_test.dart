@@ -1,10 +1,13 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gativani_app/services/tts/audio_cache.dart';
 import 'package:gativani_app/services/tts/audio_cache_disk_io.dart';
 import 'package:gativani_app/services/tts/on_device_output.dart';
+import 'package:gativani_app/services/tts/pause_table.dart';
 import 'package:gativani_app/services/tts/sentence_reader.dart';
 import 'package:gativani_app/services/tts/tts_engine.dart';
 
@@ -68,7 +71,7 @@ void main() {
     expect(e.calls, ['female:వాక్యం']);
     expect(p.played.length, 2);
     expect(p.speed, 1.25);
-    expect(p.played.first, 44 + (24000 + (0.18 * 24000).round()) * 2, reason: 'WAV header + 1 s + the 0.18 s gap, 16-bit');
+    expect(p.played.first, 44 + 24000 * 2, reason: 'WAV header + exactly 1 s, 16-bit: no silence baked into the clip');
   });
 
   test('another voice or pack version does not reuse the audio', () async {
@@ -84,6 +87,9 @@ void main() {
     await c.play('వాక్యం');
     expect(e.calls, ['female:వాక్యం', 'male:వాక్యం', 'female:వాక్యం']);
     expect(audioCacheKey(text: 'a', voice: 'f', version: '1'), isNot(audioCacheKey(text: 'a', voice: 'f', version: '2')));
+    // entries made before the format bump (keyed without it, with silence baked in) are never found
+    final oldKey = sha256.convert(utf8.encode('1\u0000f\u0000a')).toString();
+    expect(audioCacheKey(text: 'a', voice: 'f', version: '1'), isNot(oldKey));
   });
 
   test('prepare runs ahead; play then does not synthesise again; concurrent calls share one synthesis', () async {
@@ -126,7 +132,7 @@ void main() {
 
   test('works end to end with the sentence reader and falls back when the engine cannot start', () async {
     final good = _Engine(), p = _Player();
-    final r = SentenceReader(primary: _out(good, p, MemoryAudioCache()))
+    final r = SentenceReader(pauseTable: PauseTable.none, primary: _out(good, p, MemoryAudioCache()))
       ..load('మొదటి వాక్యం ఇక్కడ ఉంది. రెండో వాక్యం ఇక్కడ ఉంది.');
     await r.play();
     expect(good.calls.length, 2);
