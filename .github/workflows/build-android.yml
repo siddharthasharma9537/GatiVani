@@ -29,6 +29,15 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      # Stable signing key (so updates install over older builds). Without the secrets the build is debug-signed.
+      - name: Set up release signing
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS" ] || [ -z "$PW" ]; then echo "::warning::signing secrets not set - debug-signed build"; exit 0; fi
+          echo "$KS" | base64 -d > android/upload-keystore.jks
+          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=upload\nstoreFile=../upload-keystore.jks\n' "$PW" "$PW" > android/key.properties
       - run: flutter build apk --release --target-platform android-arm64
       - uses: actions/upload-artifact@v4
         with:
@@ -45,4 +54,4 @@ jobs:
             "${V%+*}" "${V#*+}" "$GITHUB_REPOSITORY" > update.json
           gh release delete android-latest --cleanup-tag --yes || true
           gh release create android-latest GatiVani.apk update.json --prerelease --target "$GITHUB_SHA" \
-            --title "Android latest ($V)" --notes "Rolling test build $V from $GITHUB_REF_NAME ($GITHUB_SHA). Debug-signed; for testing only."
+            --title "Android latest ($V)" --notes "Rolling test build $V from $GITHUB_REF_NAME ($GITHUB_SHA). Signed with the project upload key when configured, else debug key; for testing only."
