@@ -99,11 +99,28 @@ void main() {
       expect(n.normalize('₹2.5 కోట్లు'), 'రెండున్నర కోట్ల రూపాయలు');
     });
     test('dates', () {
-      expect(n.normalize('12-11-2026'), 'నవంబరు పన్నెండు, రెండు వేల ఇరవై ఆరు');
-      expect(n.normalize('1/3/2025'), 'మార్చి ఒకటి, రెండు వేల ఇరవై ఐదు');
-      expect(n.normalize('31.12.1999'), 'డిసెంబరు ముప్పై ఒకటి, వెయ్యి తొమ్మిది వందల తొంభై తొమ్మిది');
+      expect(n.normalize('12-11-2026'), 'నవంబరు పన్నెండవ తేదీ రెండు వేల ఇరవై ఆరు');
+      expect(n.normalize('1/3/2025'), 'మార్చి మొదటి తేదీ రెండు వేల ఇరవై ఐదు');
+      expect(n.normalize('31.12.1999'), 'డిసెంబరు ముప్పై ఒకటవ తేదీ వెయ్యి తొమ్మిది వందల తొంభై తొమ్మిది');
       // not a date: month 13
       expect(n.normalize('5-13-2026'), isNot(contains('డిసెంబరు')));
+    });
+    test('dates: "05.12.2026" = డిసెంబరు ఐదవ తేదీ రెండు వేల ఇరవై ఆరు, in every common written form', () {
+      const want = 'డిసెంబరు ఐదవ తేదీ రెండు వేల ఇరవై ఆరు';
+      for (final t in ['05.12.2026', '5.12.2026', '05-12-2026', '05/12/2026', '2026-12-05', '05.12.26']) {
+        expect(n.normalize(t), want, reason: t);
+      }
+      expect(n.normalize('ఈ నెల 05.12.2026న ఎన్నికలు'), 'ఈ నెల $wantన ఎన్నికలు');
+      expect(n.normalize('15.08.1947'), 'ఆగస్టు పదిహేనవ తేదీ వెయ్యి తొమ్మిది వందల నలభై ఏడు');
+    });
+    test('a date next to the word తేదీ does not say తేదీ twice', () {
+      expect(n.normalize('తేదీ 05-12-2026 నాడు'), 'తేదీ డిసెంబరు ఐదు, రెండు వేల ఇరవై ఆరు నాడు');
+      expect(n.normalize('12.11.2026 తేదీన'), 'నవంబరు పన్నెండు, రెండు వేల ఇరవై ఆరు తేదీన');
+    });
+    test('things that are not dates stay as they were: month 13, three-part numbers, versions', () {
+      expect(n.normalize('25.30.2026'), isNot(contains('తేదీ')));
+      expect(n.normalize('5-13-2026'), isNot(contains('తేదీ')));
+      expect(n.normalize('2026-13-05'), isNot(contains('తేదీ')));
     });
     test('times', () {
       expect(n.normalize('5:00'), 'ఐదు గంటలు');
@@ -171,7 +188,7 @@ void main() {
     test('a full news-style sentence', () {
       expect(
         n.normalize('దేశ జనాభాలో 15% మంది, 12-11-2026న ₹500 చెల్లించారు.'),
-        'దేశ జనాభాలో పదిహేను శాతం మంది, నవంబరు పన్నెండు, రెండు వేల ఇరవై ఆరున ఐదు వందలు రూపాయలు చెల్లించారు.',
+        'దేశ జనాభాలో పదిహేను శాతం మంది, నవంబరు పన్నెండవ తేదీ రెండు వేల ఇరవై ఆరున ఐదు వందలు రూపాయలు చెల్లించారు.',
       );
     });
   });

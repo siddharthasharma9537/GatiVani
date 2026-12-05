@@ -171,6 +171,8 @@ class TeluguNormalizer {
   };
 
   static final _date = RegExp(r'(?<![\d])(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?![\d])');
+  static final _dateShortYear = RegExp(r'(?<![\d.,/-])(\d{1,2})[-/.](\d{1,2})[-/.](\d{2})(?![\d]|[-/.]\d)');
+  static final _dateIso = RegExp(r'(?<![\d])(\d{4})-(\d{1,2})-(\d{1,2})(?![\d])');
   // A clock time "11.30" / "11:30", optionally followed by the word "గంటల / గంటలకు / గంట…" (which is then part of the reading).
   static final _time = RegExp('(?<![\\d.,:])(\\d{1,2})([.:])(\\d{2})(?!\\d|[.:]\\d)(?:(\\s*)(\u0c17\u0c02\u0c1f[\u0c00-\u0c7f]*))?');
   static final _ampmNext = RegExp(r'^\s*(?:AM|PM|am|pm|a\.m\.|p\.m\.)');
@@ -237,10 +239,27 @@ class TeluguNormalizer {
   static String _extensions(String text) {
     var s = _asciiDigits(text);
     _abbrev.forEach((k, v) => s = s.replaceAll(k, v));
+    // "05.12.2026" reads "డిసెంబరు ఐదవ తేదీ రెండు వేల ఇరవై ఆరు" (month, day as an ordinal + తేదీ, year). When the text already has the
+    // word తేదీ next to the date, it is not said twice and the day is a plain number.
+    String dateWords(String text, int start, int end, int d, int mo, int y) {
+      final before = text.substring(0, start).trimRight().split(RegExp(r'\s+')).last;
+      final tedee = before == 'తేదీ' || text.substring(end).trimLeft().startsWith('తేదీ');
+      return tedee ? '${_months[mo - 1]} ${cardinal(d)}, ${cardinal(y)}' : '${_months[mo - 1]} ${_ordinalWord(d)} తేదీ ${cardinal(y)}';
+    }
+    s = s.replaceAllMapped(_dateIso, (m) {
+      final y = int.parse(m.group(1)!), mo = int.parse(m.group(2)!), d = int.parse(m.group(3)!);
+      if (d < 1 || d > 31 || mo < 1 || mo > 12 || y < 1000) return m.group(0)!;
+      return dateWords(s, m.start, m.end, d, mo, y);
+    });
     s = s.replaceAllMapped(_date, (m) {
       final d = int.parse(m.group(1)!), mo = int.parse(m.group(2)!);
       if (d < 1 || d > 31 || mo < 1 || mo > 12) return m.group(0)!;
-      return '${_months[mo - 1]} ${cardinal(d)}, ${cardinal(int.parse(m.group(3)!))}';
+      return dateWords(s, m.start, m.end, d, mo, int.parse(m.group(3)!));
+    });
+    s = s.replaceAllMapped(_dateShortYear, (m) {
+      final d = int.parse(m.group(1)!), mo = int.parse(m.group(2)!);
+      if (d < 1 || d > 31 || mo < 1 || mo > 12) return m.group(0)!;
+      return dateWords(s, m.start, m.end, d, mo, 2000 + int.parse(m.group(3)!)); // 05.12.26 = 2026
     });
     s = s.replaceAllMapped(_time, (m) {
       final h = int.parse(m.group(1)!), mi = int.parse(m.group(3)!);
