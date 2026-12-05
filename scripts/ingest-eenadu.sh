@@ -29,10 +29,14 @@ iso() { echo "${1:6:4}-${1:3:2}-${1:0:2}"; }   # dd-mm-yyyy -> yyyy-mm-dd
 # first found. Output lines: date<TAB>remote<TAB>path, oldest first.
 list() {
   for R in $(rclone listremotes); do
-    rclone lsf "$R" -R --files-only --include 'Eenadu_TELANGANA_*.pdf' 2>/dev/null \
-      | awk -v R="$R" -v D="$DRIVE_DIR/" '{n=split($0,a,"/"); f=a[n]}
+    # Diagnostics on stderr: which remote, how many files it can see, how many match.
+    all=$(rclone lsf "$R" -R --files-only 2>/tmp/rclone.err | tee /tmp/rclone.all | wc -l)
+    hit=$(grep -cE '(^|/)Eenadu_TELANGANA_[0-9]{2}-[0-9]{2}-[0-9]{4}\.pdf$' /tmp/rclone.all || true)
+    echo "remote ${R} ($(rclone config show "${R%:}" 2>/dev/null | grep -E '^(type|scope)' | tr '\n' ' ')): sees $all file(s), $hit Eenadu_TELANGANA PDF(s)" >&2
+    [ ! -s /tmp/rclone.err ] || { echo "rclone errors for ${R}:" >&2; head -5 /tmp/rclone.err >&2; }
+    awk -v R="$R" -v D="$DRIVE_DIR/" '{n=split($0,a,"/"); f=a[n]}
           f ~ /^Eenadu_TELANGANA_[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9]\.pdf$/ {
-            d=substr(f,18,10); print substr(d,7,4) substr(d,4,2) substr(d,1,2) "\t" (index($0,D)==1?0:1) "\t" d "\t" R "\t" $0 }'
+            d=substr(f,18,10); print substr(d,7,4) substr(d,4,2) substr(d,1,2) "\t" (index($0,D)==1?0:1) "\t" d "\t" R "\t" $0 }' /tmp/rclone.all
   done | sort -t$'\t' -k1,1 -k2,2n | awk -F'\t' '!seen[$1]++' | cut -f3-
 }
 
