@@ -105,16 +105,26 @@ Deno.serve(async (req) => {
   const sourcePath = job.source_path as string;
 
   try {
-    // ── Cut this page out of the source PDF ──────────────────────────────
-    const { data: blob, error: dlErr } = await supabase.storage
-      .from("uploads").download(sourcePath);
-    if (dlErr) throw new Error(`pdf download: ${dlErr.message}`);
-    const srcBytes = await normalizeToPdf(new Uint8Array(await blob.arrayBuffer()));
-    const src = await PDFDocument.load(srcBytes);
-    const single = await PDFDocument.create();
-    const [pg] = await single.copyPages(src, [page - 1]);
-    single.addPage(pg);
-    const pageBytes = new Uint8Array(await single.save());
+    // ── Get this page's PDF ──────────────────────────────────────────────
+    // pipeline-start stores every page as its own small file. Loading the
+    // whole edition here ran out of memory (HTTP 546) on a ~30 MB daily, so
+    // that is only the fallback for jobs started before the split existed.
+    let pageBytes: Uint8Array;
+    const { data: pre } = await supabase.storage
+      .from("uploads").download(`pages/${jobId}/${page}.pdf`);
+    if (pre) {
+      pageBytes = new Uint8Array(await pre.arrayBuffer());
+    } else {
+      const { data: blob, error: dlErr } = await supabase.storage
+        .from("uploads").download(sourcePath);
+      if (dlErr) throw new Error(`pdf download: ${dlErr.message}`);
+      const srcBytes = await normalizeToPdf(new Uint8Array(await blob.arrayBuffer()));
+      const src = await PDFDocument.load(srcBytes);
+      const single = await PDFDocument.create();
+      const [pg] = await single.copyPages(src, [page - 1]);
+      single.addPage(pg);
+      pageBytes = new Uint8Array(await single.save());
+    }
 
     // ── OCR ──────────────────────────────────────────────────────────────
     const ocrStart = Date.now();
