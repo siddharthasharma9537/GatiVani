@@ -47,11 +47,11 @@ while IFS=$'\t' read -r d remote path; do
   title="Eenadu TELANGANA $(echo "$d" | tr - ' ')"   # what pipeline-start derives from the file name
   id=$(curl -fsS "${H[@]}" --get "$BASE/rest/v1/newspapers" \
         --data-urlencode "select=id" --data-urlencode "title=eq.$title" --data-urlencode "limit=1" | jq -r '.[0].id // empty')
-  if [ -n "$id" ]; then
-    n=$(curl -fsS "${H[@]}" --get "$BASE/rest/v1/articles" \
-          --data-urlencode "select=id" --data-urlencode "newspaper_id=eq.$id" --data-urlencode "limit=1" | jq length)
-    [ "$n" -eq 0 ] || { echo "skip $f (already in the Paper tab)"; continue; }
-  fi
+  # Skip an edition that was ever started, with or without articles. Skipping only
+  # when it had articles re-uploaded the same ~30 MB PDFs every day while the page
+  # workers kept failing, and each retry downloaded the whole file again (egress).
+  # To retry an edition on purpose, delete its newspapers row first.
+  if [ -n "$id" ]; then echo "skip $f (already started or in the Paper tab)"; continue; fi
   if [ "${DRY_RUN:-}" = 1 ]; then echo "would ingest $f (from $path)"; done_n=$((done_n+1)); [ "$done_n" -lt "$MAX" ] || break; continue; fi
   tmp=$(mktemp -d); rclone copyto "${remote}${path}" "$tmp/$f"
   echo "ingesting $f ($(du -h "$tmp/$f" | cut -f1))"
